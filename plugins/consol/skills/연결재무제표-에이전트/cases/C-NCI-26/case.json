@@ -1,0 +1,40 @@
+{
+ "id": "C-NCI-26",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.6
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 3,
+  "사건": [
+   "취득",
+   "비례적 비지배지분",
+   "종속 배당",
+   "비지배 순이익 귀속",
+   "연결자본변동표"
+  ]
+ },
+ "topics": [
+  "NCI",
+  "CE"
+ ],
+ "kc_ids": [],
+ "gaap": "공통",
+ "difficulty": 1,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "독립 손계산 기대값, 기본 1원"
+ },
+ "variant": {
+  "type": "V3",
+  "seed": 1923145181,
+  "param": "취득대가",
+  "change": "S1 취득대가 x 0.8",
+  "oracle": "nci"
+ }
+}

@@ -1,0 +1,37 @@
+{
+ "id": "C-FX-40",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.8
+  ],
+  "통화": [
+   "KRW",
+   "USD"
+  ],
+  "기간수": 2,
+  "사건": [
+   "해외 설립 출자",
+   "자본 환율 이력",
+   "최초 연결 개시 재구성",
+   "이월 연속"
+  ]
+ },
+ "topics": [
+  "FX"
+ ],
+ "kc_ids": [],
+ "gaap": "K-IFRS",
+ "difficulty": 2,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 2,
+  "basis": "독립 손계산 기대값(case_oracle_open), 구간 비지배 몫 끝전 포함"
+ },
+ "variant": {
+  "type": "V3",
+  "param": "최초 연결 개시 재구성(금액·조건 변주)",
+  "oracle": "open"
+ }
+}

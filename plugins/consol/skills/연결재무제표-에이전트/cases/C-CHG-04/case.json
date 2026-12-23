@@ -1,0 +1,38 @@
+{
+ "id": "C-CHG-04",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.6
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 2,
+  "사건": [
+   "취득",
+   "영업권",
+   "일부 처분 지배력 상실",
+   "잔여지분 관계기업 재분류"
+  ]
+ },
+ "topics": [
+  "CHG"
+ ],
+ "kc_ids": [],
+ "gaap": "K-IFRS",
+ "difficulty": 3,
+ "engine_support": "미지원(일부 처분으로 지배력 상실, 잔여지분 관계기업 공정가치 재측정과 지분법, M4)",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "기대값 불변, 기본 1원"
+ },
+ "variant": {
+  "type": "V2",
+  "seed": 2015258498,
+  "codes": 2,
+  "accounts": 3,
+  "years": -3
+ }
+}

@@ -1,0 +1,41 @@
+{
+ "id": "C-GAAP-28",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.8,
+   0.6
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 3,
+  "사건": [
+   "취득",
+   "영업권 상각(잔존기간 재계산)",
+   "지배력 유지 일부처분(차액 자본잉여금)",
+   "처분 지분 영업권 비지배 배분"
+  ]
+ },
+ "topics": [
+  "GAAP",
+  "CHG"
+ ],
+ "kc_ids": [],
+ "gaap": "K-GAAP",
+ "difficulty": 3,
+ "engine_support": "지원(지배력 유지 일부처분의 처분 지분 몫 영업권을 비지배지분에 대체해 유지하고 이후 상각비를 비지배 영업권 비율로 귀속, 정책 goodwill_on_partial_disposal 기본값)",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "기대값 불변, 기본 1원"
+ },
+ "variant": {
+  "type": "V2",
+  "seed": 1335485771,
+  "codes": 2,
+  "accounts": 4,
+  "years": -2
+ },
+ "expect_mismatch": true
+}

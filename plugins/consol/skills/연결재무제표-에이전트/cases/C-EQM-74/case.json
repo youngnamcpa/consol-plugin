@@ -1,0 +1,38 @@
+{
+ "id": "C-EQM-74",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.35
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 2,
+  "사건": [
+   "취득",
+   "상향 재고 미실현 세후 제거",
+   "상향 유형자산 미실현 세후 제거",
+   "하향 재고 미실현 총액 제거"
+  ]
+ },
+ "topics": [
+  "EQM"
+ ],
+ "kc_ids": [
+  "KC-EQM-012"
+ ],
+ "gaap": "K-IFRS",
+ "difficulty": 3,
+ "engine_support": "지원(관계기업 상향 미실현은 관계기업 세율로 세후 제거, 하향은 총액 제거)",
+ "expected_status": "독립계산",
+ "tolerance": {
+  "value": 1,
+  "basis": "기본 1원(기대값 scripts/case_oracle_eqm.py 독립 손계산)"
+ },
+ "variant": {
+  "type": "V3",
+  "oracle": "case_oracle_eqm"
+ },
+ "mode": "full"
+}

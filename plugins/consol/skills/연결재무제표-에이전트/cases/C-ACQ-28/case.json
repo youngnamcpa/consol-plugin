@@ -1,0 +1,37 @@
+{
+ "id": "C-ACQ-28",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.6
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 1,
+  "사건": [
+   "취득",
+   "공정가치차액(비상각)",
+   "염가매수"
+  ]
+ },
+ "topics": [
+  "ACQ"
+ ],
+ "kc_ids": [],
+ "gaap": "K-IFRS",
+ "difficulty": 1,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "독립 손계산 기대값, 기본 1원"
+ },
+ "variant": {
+  "type": "V3",
+  "seed": 3662716051,
+  "param": "취득대가",
+  "change": "S1 취득대가 x 0.8",
+  "oracle": "acq"
+ }
+}

@@ -1,0 +1,40 @@
+{
+ "id": "C-NCI-04",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.6
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 3,
+  "사건": [
+   "취득",
+   "비례적 비지배지분",
+   "종속 배당",
+   "비지배 순이익 귀속",
+   "연결자본변동표"
+  ]
+ },
+ "topics": [
+  "NCI",
+  "CE"
+ ],
+ "kc_ids": [],
+ "gaap": "공통",
+ "difficulty": 1,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "기대값 불변, 기본 1원"
+ },
+ "variant": {
+  "type": "V2",
+  "seed": 2732073659,
+  "codes": 2,
+  "accounts": 1,
+  "years": 3
+ }
+}

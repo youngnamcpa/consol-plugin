@@ -1,0 +1,39 @@
+{
+ "id": "C-ICT-04",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.6
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 3,
+  "사건": [
+   "취득",
+   "공정가치차액(비상각)",
+   "재고 미실현(하향·상향)",
+   "내부 채권채무",
+   "내부 매출 상계"
+  ]
+ },
+ "topics": [
+  "ICT"
+ ],
+ "kc_ids": [],
+ "gaap": "공통",
+ "difficulty": 2,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "기대값 불변, 기본 1원"
+ },
+ "variant": {
+  "type": "V2",
+  "seed": 4071587730,
+  "codes": 2,
+  "accounts": 7,
+  "years": -3
+ }
+}

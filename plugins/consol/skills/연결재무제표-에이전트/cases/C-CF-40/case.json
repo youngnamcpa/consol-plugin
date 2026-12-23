@@ -1,0 +1,36 @@
+{
+ "id": "C-CF-40",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.9
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 2,
+  "사건": [
+   "취득",
+   "종속기업 현금흐름표 미제출"
+  ]
+ },
+ "topics": [
+  "CF"
+ ],
+ "kc_ids": [
+  "KC-CF-001"
+ ],
+ "gaap": "K-IFRS",
+ "difficulty": 2,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "독립 손계산 기대값(case_oracle_cap), 기본 1원"
+ },
+ "variant": {
+  "type": "V3",
+  "param": "엔진 결함 보완 회귀(금액·조건 변주)",
+  "oracle": "cap"
+ }
+}

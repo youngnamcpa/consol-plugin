@@ -1,0 +1,4 @@
+# 연결재무제표 스킬 파이썬 의존성 (setup_env.py 가 설치한다)
+openpyxl==3.1.5
+et_xmlfile==2.0.0
+pywin32>=306; sys_platform == "win32"

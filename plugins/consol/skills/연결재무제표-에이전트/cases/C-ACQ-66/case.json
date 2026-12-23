@@ -1,0 +1,35 @@
+{
+ "id": "C-ACQ-66",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   1.0
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 1,
+  "사건": [
+   "취득"
+  ]
+ },
+ "topics": [
+  "ACQ"
+ ],
+ "kc_ids": [],
+ "gaap": "공통",
+ "difficulty": 1,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "독립 손계산 기대값, 기본 1원"
+ },
+ "variant": {
+  "type": "V3",
+  "seed": 3749859491,
+  "param": "취득대가",
+  "change": "S1 취득대가 x 0.8",
+  "oracle": "acq"
+ }
+}

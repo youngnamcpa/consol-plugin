@@ -1,0 +1,36 @@
+{
+ "id": "C-GAAP-40",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.6
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 1,
+  "사건": [
+   "오래전 인수",
+   "영업권 취득일부터 누적 상각",
+   "최초 연결 개시 재구성"
+  ]
+ },
+ "topics": [
+  "GAAP",
+  "ACQ"
+ ],
+ "kc_ids": [],
+ "gaap": "K-GAAP",
+ "difficulty": 2,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 2,
+  "basis": "독립 손계산 기대값(case_oracle_open), 구간 비지배 몫 끝전 포함"
+ },
+ "variant": {
+  "type": "V3",
+  "param": "최초 연결 개시 재구성(금액·조건 변주)",
+  "oracle": "open"
+ }
+}

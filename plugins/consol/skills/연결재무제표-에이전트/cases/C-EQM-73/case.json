@@ -1,0 +1,38 @@
+{
+ "id": "C-EQM-73",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.3
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 3,
+  "사건": [
+   "취득",
+   "하향 유형자산(상각) 미실현",
+   "매입 관계기업 외부 처분 시 잔여 미실현 실현",
+   "배당"
+  ]
+ },
+ "topics": [
+  "EQM"
+ ],
+ "kc_ids": [
+  "KC-EQM-012"
+ ],
+ "gaap": "K-IFRS",
+ "difficulty": 3,
+ "engine_support": "지원(관계기업 하향 상각 자산 미실현: 상각 실현, 매입 관계기업 외부 처분일에 잔여 미실현 실현)",
+ "expected_status": "독립계산",
+ "tolerance": {
+  "value": 1,
+  "basis": "기본 1원(기대값 scripts/case_oracle_eqm.py 독립 손계산)"
+ },
+ "variant": {
+  "type": "V3",
+  "oracle": "case_oracle_eqm"
+ },
+ "mode": "full"
+}

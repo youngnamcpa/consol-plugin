@@ -1,0 +1,37 @@
+{
+ "id": "C-CHG-03",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.6
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 1,
+  "사건": [
+   "단계적 취득",
+   "이전 보유지분 재측정",
+   "영업권"
+  ]
+ },
+ "topics": [
+  "CHG"
+ ],
+ "kc_ids": [],
+ "gaap": "K-IFRS",
+ "difficulty": 1,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "기대값 불변, 기본 1원"
+ },
+ "variant": {
+  "type": "V2",
+  "seed": 2125585620,
+  "codes": 2,
+  "accounts": 1,
+  "years": 5
+ }
+}

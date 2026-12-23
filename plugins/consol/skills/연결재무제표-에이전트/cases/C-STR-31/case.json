@@ -1,0 +1,39 @@
+{
+ "id": "C-STR-31",
+ "scenario": {
+  "회사수": 3,
+  "지분율": [
+   0.6,
+   0.9
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 1,
+  "사건": [
+   "취득",
+   "다단계 지배(P-S1-S2)",
+   "손자회사 영업권",
+   "비지배지분 비례적 몫"
+  ]
+ },
+ "topics": [
+  "STR"
+ ],
+ "kc_ids": [],
+ "gaap": "K-IFRS",
+ "difficulty": 2,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "기대값 불변, 기본 1원"
+ },
+ "variant": {
+  "type": "V2",
+  "seed": 1652615207,
+  "codes": 3,
+  "accounts": 1,
+  "years": -3
+ }
+}

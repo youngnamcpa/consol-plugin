@@ -1,0 +1,930 @@
+[
+ {
+  "cite": "K-GAAP 12 12.12",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.13",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.14",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.16",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.20",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.21",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.22",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.24",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.25",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.27",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.28",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.29",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.30",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.31",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.32",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.33",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.34",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.35",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.36",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.37",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.38",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 12 12.4",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 15 15.8",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 15 15.9",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 2 2.18",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 2 2.45",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 2 2.56",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 2 2.59",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 2 2.61",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 2 2.62",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 2 2.65",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 2 2.69",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 2 2.71",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 2 2.73",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 2 2.75",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 20 20.13",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 20 20.15",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 20 20.28",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 20 실20.3",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.10",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.11",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.13",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.16",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.17",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.19",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.20",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.30",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.31",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.32",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.34",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.36",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.38",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.39",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.40",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.41",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.44",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.45",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.48",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.50",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.51",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.52",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.54",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.55",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.57",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.58",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.59",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.60",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 22.9",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 실22.11",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 실22.12",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 실22.13",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 실22.21",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 22 실22.22",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 23 23.12",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 23 23.14",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 23 23.15",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 23 23.16",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 23 23.17",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 23 23.18",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 23 23.2",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 23 23.3",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 23 실23.2",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 23 실23.3",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 23 실23.4",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 23 실23.5",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 28 28.19",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 31 31.12",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 31 31.2",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 31 31.6",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 32 32.10",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 32 32.13",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 32 32.3",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 32 32.9",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 6 실6.15",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.10",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.11",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.14",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.15",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.16",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.17",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.18",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.19",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.20",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.23",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.24",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.25",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.26",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.27",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.28",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.29",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.30",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.31",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.32",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.33",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.34",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.35",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.36",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 8.8",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 실8.11",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 실8.20",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 실8.6",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1001 106",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1001 107",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1001 54",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1001 56",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1001 81B",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1001 82A",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1023 11",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1023 8",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1027 10",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1027 12",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1027 13",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1028 10",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1028 22",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1028 25",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1028 26",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1028 27",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1028 28",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1028 3",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1028 32",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1028 35",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1028 38",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1028 39",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1028 40",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1028 42",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1032 18",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1032 33",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1032 35",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1032 AG29",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1032 AG36",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1036 10",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1036 124",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1036 90",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1036 C4",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1036 C6",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1036 C8",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1038 57",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1105 32",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1105 33",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1105 34",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1112 18",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1112 19",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1118 107",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1118 76",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1118 87",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1109 3.3.1",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1109 3.3.3",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1109 B3.3.2",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1109 5.7.5",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1109 B5.7.1",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 4 실4.31",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 4 실4.33",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1012 74",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 4 4.15",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 4 4.16",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 4 실4.36",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1110 25",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1110 B98",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1110 B99",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1021 48A",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1007 39",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1007 42",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1028 37",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1110 B95",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1103 19",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1103 39",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1103 40",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1103 45",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1103 49",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1103 50",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1103 53",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1103 58",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 4 실4.12",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 4 실4.13",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 4 실4.14",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 4 실4.15",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 4 실4.24",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 실8.16",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 8 실8.17",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1001 88",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1008 41",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1008 42",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1110 4",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1110 4B",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1110 B38",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1110 B39",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1110 B47",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1110 B22",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1110 B58",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1110 B19",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1110 20",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 4 4.3",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 4 4.4",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 4 4.5",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 4 4.6",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-GAAP 4 4.8",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1008 8",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1028 17",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1028 18",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1028 20",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1012 38",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1012 39",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1012 40",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1103 43",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1103 44",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1103 32",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1110 7",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1110 B86",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1021 39",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1021 40",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1021 41",
+  "status": "원문확인"
+ },
+ {
+  "cite": "K-IFRS 1001 38",
+  "status": "원문확인"
+ }
+]

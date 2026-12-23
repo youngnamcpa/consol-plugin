@@ -1,0 +1,37 @@
+{
+ "id": "C-EQM-76",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.3
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 3,
+  "사건": [
+   "관계기업 취득",
+   "비상각 공정가치 차액(토지, 세후)",
+   "관계기업 토지 외부 처분 실현(2회 분할)"
+  ]
+ },
+ "topics": [
+  "EQM"
+ ],
+ "kc_ids": [
+  "KC-EQM-005"
+ ],
+ "gaap": "K-IFRS",
+ "difficulty": 3,
+ "engine_support": "지원(관계기업 비상각 공정가치 차액의 외부 처분 실현, 03_PPA PPA실현 시트 관계기업 행)",
+ "expected_status": "독립계산",
+ "tolerance": {
+  "value": 1,
+  "basis": "기본 1원(기대값 scripts/case_oracle_eqm.py 독립 손계산)"
+ },
+ "variant": {
+  "type": "V3",
+  "oracle": "case_oracle_eqm"
+ },
+ "mode": "full"
+}

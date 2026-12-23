@@ -1,0 +1,39 @@
+{
+ "id": "C-EQM-75",
+ "scenario": {
+  "회사수": 3,
+  "지분율": [
+   0.7,
+   0.25
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 3,
+  "사건": [
+   "종속기업 보유 관계기업",
+   "관계기업 기타포괄손익(재분류 대상·제외)",
+   "비지배 몫 기타포괄손익 누계 개시 이월",
+   "배당"
+  ]
+ },
+ "topics": [
+  "EQM"
+ ],
+ "kc_ids": [
+  "KC-STR-015"
+ ],
+ "gaap": "K-IFRS",
+ "difficulty": 3,
+ "engine_support": "지원(종속기업 보유 관계기업 기타포괄손익 비지배 몫, 다음 기간 개시분개 이월)",
+ "expected_status": "독립계산",
+ "tolerance": {
+  "value": 1,
+  "basis": "기본 1원(기대값 scripts/case_oracle_eqm.py 독립 손계산)"
+ },
+ "variant": {
+  "type": "V3",
+  "oracle": "case_oracle_eqm"
+ },
+ "mode": "full"
+}

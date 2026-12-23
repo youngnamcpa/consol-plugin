@@ -1,0 +1,39 @@
+{
+ "id": "C-ACQ-04",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   1.0
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 1,
+  "사건": [
+   "취득",
+   "공정가치차액(비상각)",
+   "이연법인세",
+   "영업권"
+  ]
+ },
+ "topics": [
+  "ACQ",
+  "DT"
+ ],
+ "kc_ids": [],
+ "gaap": "K-IFRS",
+ "difficulty": 2,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "기대값 불변, 기본 1원"
+ },
+ "variant": {
+  "type": "V2",
+  "seed": 27138456,
+  "codes": 2,
+  "accounts": 2,
+  "years": 7
+ }
+}

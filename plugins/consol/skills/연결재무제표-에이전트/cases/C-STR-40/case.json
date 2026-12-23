@@ -1,0 +1,38 @@
+{
+ "id": "C-STR-40",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.7,
+   0.08
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 2,
+  "사건": [
+   "종속기업 취득",
+   "종속기업 보유 지배기업 주식(FVOCI) 자기주식",
+   "2년차 처분, 기타포괄손익 누계 이익잉여금 대체"
+  ]
+ },
+ "topics": [
+  "STR"
+ ],
+ "kc_ids": [
+  "KC-STR-017"
+ ],
+ "gaap": "K-IFRS",
+ "difficulty": 3,
+ "engine_support": "지원(종속기업 FVOCI 지배기업 주식 처분을 자기주식 처분 자본거래로, 보유회사 이익잉여금 대체 되돌림)",
+ "expected_status": "독립계산",
+ "tolerance": {
+  "value": 1,
+  "basis": "기본 1원(기대값 scripts/case_oracle_str.py 독립 손계산)"
+ },
+ "variant": {
+  "type": "V3",
+  "oracle": "case_oracle_str"
+ },
+ "mode": "full"
+}

@@ -1,0 +1,36 @@
+{
+ "id": "C-NCI-59",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.8
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 3,
+  "사건": [
+   "취득",
+   "기초 이익잉여금 차이"
+  ]
+ },
+ "topics": [
+  "NCI"
+ ],
+ "kc_ids": [
+  "KC-NCI-030"
+ ],
+ "gaap": "K-IFRS",
+ "difficulty": 2,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "독립 손계산 기대값(case_oracle_gap), 기본 1원"
+ },
+ "variant": {
+  "type": "V3",
+  "param": "엔진 결함 보완 회귀(금액·조건 변주)",
+  "oracle": "gap"
+ }
+}

@@ -1,0 +1,39 @@
+{
+ "id": "C-CHG-66",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   1.0,
+   0.5
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 2,
+  "사건": [
+   "취득",
+   "제3자 유상증자(지배력 유지 희석)",
+   "OCI 누계 비지배 재귀속"
+  ]
+ },
+ "topics": [
+  "CHG",
+  "FX"
+ ],
+ "kc_ids": [],
+ "gaap": "K-IFRS",
+ "difficulty": 2,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "기대값 불변, 기본 1원"
+ },
+ "variant": {
+  "type": "V2",
+  "seed": 2580571288,
+  "codes": 2,
+  "accounts": 2,
+  "years": -2
+ }
+}

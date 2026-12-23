@@ -1,0 +1,15 @@
+{
+  "name": "consol-team",
+  "owner": {
+    "name": "연결 작업 팀"
+  },
+  "description": "연결재무제표 작성 플러그인 팀 배포",
+  "plugins": [
+    {
+      "name": "consol",
+      "source": "./plugins/consol",
+      "version": "0.1.0",
+      "description": "연결정산표, 연결조정분개, 공시 연결재무제표를 수식이 걸린 엑셀 한 개로 만든다(K-IFRS, 일반기업회계기준). 계산은 파이썬 엔진, 검증 통과 후에만 엑셀 생성."
+    }
+  ]
+}

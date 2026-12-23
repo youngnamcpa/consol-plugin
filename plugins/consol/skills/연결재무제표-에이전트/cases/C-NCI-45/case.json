@@ -1,0 +1,36 @@
+{
+ "id": "C-NCI-45",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.7
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 1,
+  "사건": [
+   "취득"
+  ]
+ },
+ "topics": [
+  "NCI",
+  "ACQ"
+ ],
+ "kc_ids": [],
+ "gaap": "공통",
+ "difficulty": 1,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "독립 손계산 기대값, 기본 1원"
+ },
+ "variant": {
+  "type": "V3",
+  "seed": 3160885601,
+  "param": "지분율",
+  "change": "S1 지분율 0.7 -> 0.75",
+  "oracle": "nci"
+ }
+}

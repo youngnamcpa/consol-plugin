@@ -1,0 +1,39 @@
+{
+ "id": "C-STR-41",
+ "scenario": {
+  "회사수": 3,
+  "지분율": [
+   0.0,
+   0.4
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 1,
+  "사건": [
+   "지분 0% 종속기업(의결권 위임, 순자산 전부 비지배지분)",
+   "지분 40% 종속기업(사실상 지배)",
+   "지배력 판단 근거 칸"
+  ]
+ },
+ "topics": [
+  "STR",
+  "NCI"
+ ],
+ "kc_ids": [
+  "KC-STR-003"
+ ],
+ "gaap": "K-IFRS",
+ "difficulty": 3,
+ "engine_support": "지원(지분율 0 종속기업 순자산 전부 비지배지분, 지분율 50% 이하 지배력 판단 근거 칸)",
+ "expected_status": "독립계산",
+ "tolerance": {
+  "value": 1,
+  "basis": "기본 1원(기대값 scripts/case_oracle_str.py 독립 손계산)"
+ },
+ "variant": {
+  "type": "V3",
+  "oracle": "case_oracle_str"
+ },
+ "mode": "full"
+}

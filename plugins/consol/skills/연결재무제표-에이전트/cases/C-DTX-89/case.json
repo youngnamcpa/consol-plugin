@@ -1,0 +1,40 @@
+{
+ "id": "C-DTX-89",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.7
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 2,
+  "사건": [
+   "취득",
+   "하향 재고 미실현",
+   "상향 재고 미실현",
+   "투자 일시적차이 이연법인세(지배 몫)",
+   "하향 미실현 세전 차감"
+  ]
+ },
+ "topics": [
+  "DTX",
+  "UPI"
+ ],
+ "kc_ids": [
+  "KC-DTX-013"
+ ],
+ "gaap": "K-IFRS",
+ "difficulty": 2,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "독립 손계산 기대값(case_oracle_obd), 기본 1원"
+ },
+ "variant": {
+  "type": "V3",
+  "param": "외부차이 하향 미실현 차감 정책 회귀(금액·조건 변주)",
+  "oracle": "obd"
+ }
+}

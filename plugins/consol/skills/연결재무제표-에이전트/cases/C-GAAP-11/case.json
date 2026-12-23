@@ -1,0 +1,36 @@
+{
+ "id": "C-GAAP-11",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   "지분법 지분 후 추가 취득으로 지배력 획득"
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 1,
+  "사건": [
+   "단계적 취득",
+   "영업권 상각"
+  ]
+ },
+ "topics": [
+  "GAAP"
+ ],
+ "kc_ids": [],
+ "gaap": "K-GAAP",
+ "difficulty": 2,
+ "engine_support": "부분(단계적 취득 이전 보유지분 재측정은 범위 밖, 기대값은 비지배지분 키만)",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "독립 손계산 기대값, 기본 1원"
+ },
+ "variant": {
+  "type": "V3",
+  "seed": 583540868,
+  "param": "지분율",
+  "change": "S1 지분율 0.6 -> 0.75",
+  "oracle": "ict"
+ }
+}

@@ -1,0 +1,38 @@
+{
+ "id": "C-FX-14",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   1
+  ],
+  "통화": [
+   "KRW",
+   "USD"
+  ],
+  "기간수": 2,
+  "사건": [
+   "취득",
+   "해외종속 환산",
+   "해외사업환산차이"
+  ]
+ },
+ "topics": [
+  "FX"
+ ],
+ "kc_ids": [],
+ "gaap": "K-IFRS",
+ "difficulty": 1,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "독립 손계산 기대값, 기본 1원"
+ },
+ "variant": {
+  "type": "V3",
+  "seed": 2156905211,
+  "param": "지분율",
+  "change": "S1 지분율 1 -> 0.75",
+  "oracle": "fx"
+ }
+}

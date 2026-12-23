@@ -1,0 +1,43 @@
+{
+ "id": "C-FX-01",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.6
+  ],
+  "통화": [
+   "KRW",
+   "USD"
+  ],
+  "기간수": 2,
+  "사건": [
+   "취득",
+   "공정가치차액(상각)",
+   "영업권",
+   "해외종속 환산",
+   "영업권·공정가치차액 환산차이",
+   "비지배지분 OCI 배분"
+  ]
+ },
+ "topics": [
+  "FX",
+  "ACQ",
+  "NCI"
+ ],
+ "kc_ids": [],
+ "gaap": "K-IFRS",
+ "difficulty": 3,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "기대값 불변, 기본 1원"
+ },
+ "variant": {
+  "type": "V2",
+  "seed": 4040465418,
+  "codes": 2,
+  "accounts": 2,
+  "years": -2
+ }
+}

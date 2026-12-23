@@ -1,0 +1,40 @@
+{
+ "id": "C-STR-08",
+ "scenario": {
+  "회사수": 3,
+  "지분율": [
+   0.6,
+   0.9
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 2,
+  "사건": [
+   "취득",
+   "합동소유",
+   "공정가치차액(상각)",
+   "영업권",
+   "배당"
+  ]
+ },
+ "topics": [
+  "STR"
+ ],
+ "kc_ids": [],
+ "gaap": "K-IFRS",
+ "difficulty": 3,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "기대값 불변, 기본 1원"
+ },
+ "variant": {
+  "type": "V2",
+  "seed": 649937387,
+  "codes": 3,
+  "accounts": 3,
+  "years": -3
+ }
+}

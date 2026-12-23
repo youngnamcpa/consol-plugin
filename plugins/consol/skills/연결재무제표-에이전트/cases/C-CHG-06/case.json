@@ -1,0 +1,37 @@
+{
+ "id": "C-CHG-06",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   "관계기업 지분 후 추가 취득으로 지배력 획득"
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 1,
+  "사건": [
+   "단계적 취득",
+   "이전 보유지분 재측정 처분이익",
+   "영업권"
+  ]
+ },
+ "topics": [
+  "CHG"
+ ],
+ "kc_ids": [],
+ "gaap": "K-IFRS",
+ "difficulty": 2,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "기대값 불변, 기본 1원"
+ },
+ "variant": {
+  "type": "V2",
+  "seed": 3324207509,
+  "codes": 2,
+  "accounts": 3,
+  "years": -2
+ }
+}

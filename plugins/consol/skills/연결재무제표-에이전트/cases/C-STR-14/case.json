@@ -1,0 +1,39 @@
+{
+ "id": "C-STR-14",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.8
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 2,
+  "사건": [
+   "취득",
+   "순차연결 중간지배 단계",
+   "공정가치차액(비상각)",
+   "영업권",
+   "배당"
+  ]
+ },
+ "topics": [
+  "STR"
+ ],
+ "kc_ids": [],
+ "gaap": "K-IFRS",
+ "difficulty": 2,
+ "engine_support": "부분(다단계 순차연결 중 한 단계만 입력, 다단계 구조는 M5)",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "독립 손계산 기대값, 기본 1원"
+ },
+ "variant": {
+  "type": "V3",
+  "seed": 4198780371,
+  "param": "취득대가",
+  "change": "S2 취득대가 x 0.9",
+  "oracle": "ict"
+ }
+}

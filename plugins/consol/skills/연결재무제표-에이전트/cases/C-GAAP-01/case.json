@@ -1,0 +1,37 @@
+{
+ "id": "C-GAAP-01",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.8
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 2,
+  "사건": [
+   "취득",
+   "영업권 상각",
+   "배당"
+  ]
+ },
+ "topics": [
+  "GAAP"
+ ],
+ "kc_ids": [],
+ "gaap": "K-GAAP",
+ "difficulty": 2,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "기대값 불변, 기본 1원"
+ },
+ "variant": {
+  "type": "V2",
+  "seed": 44894409,
+  "codes": 2,
+  "accounts": 5,
+  "years": 7
+ }
+}

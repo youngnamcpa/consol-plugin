@@ -1,0 +1,39 @@
+{
+ "id": "C-GAAP-33",
+ "scenario": {
+  "회사수": 2,
+  "지분율": [
+   0.8
+  ],
+  "통화": [
+   "KRW"
+  ],
+  "기간수": 2,
+  "사건": [
+   "취득",
+   "공정가치차액(토지 비상각, 건물 상각)",
+   "지배기업 장부 지분법(원가 환원)",
+   "영업권 상각(잔존기간 재계산)"
+  ]
+ },
+ "topics": [
+  "GAAP",
+  "EQM"
+ ],
+ "kc_ids": [],
+ "gaap": "K-GAAP",
+ "difficulty": 2,
+ "engine_support": "지원",
+ "expected_status": "추출완료",
+ "tolerance": {
+  "value": 1,
+  "basis": "기대값 불변, 기본 1원"
+ },
+ "variant": {
+  "type": "V2",
+  "seed": 3537427117,
+  "codes": 2,
+  "accounts": 6,
+  "years": -3
+ }
+}
