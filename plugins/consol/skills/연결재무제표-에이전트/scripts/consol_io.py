@@ -49,11 +49,15 @@ SCHEMA = {
                '기초 이익잉여금 차이 처리(종속기업 기초 이익잉여금이 전기 연결 이월값과 다를 때 자본/당기손익, 공란 = 자본)',
                '지배력 판단 근거(지분율 50% 이하 종속기업: 계약, 의결권 위임, 사실상 지배력 등. 공란 = REVIEW)',
                '지배기업 장부 종속기업투자 손상차손(환입) 계정(지배기업 잔액의 그 종속기업 전용 손익 계정. 연결에서 되돌림, 공란 = 없음)',
-               '지배기업 장부 손상차손누계액 계정(투자주식 차감 계정, 공란 = 투자주식 계정에서 직접 차감)'],
-        '취득시 자본': ['회사코드', '계정과목', '취득일 금액(기능통화, 정상잔액)', '비고'],
+               '지배기업 장부 손상차손누계액 계정(투자주식 차감 계정, 공란 = 투자주식 계정에서 직접 차감)',
+               '투자 일시적차이 이연법인세 기초 잔액(전기말 연결, 부채 +, 자산 -. 이월 자료가 없을 때)',
+               '기초 잔액 중 기타포괄손익으로 인식한 금액(부채 +, 자산 -)'],
+        '취득시 자본': ['회사코드', '계정과목', '취득일 금액(기능통화, 정상잔액)', '비고',
+                    '첫 기간 기초 금액(기능통화, 정상잔액, 전기말 마감후. 첫 기간 전 취득이고 이월 자료가 없을 때)'],
         '공시계정': ['공시계정', '표시구분', '표시순서', 'OCI 재분류(재분류/비재분류)', '표시구분(일반기업회계기준, 공란 = 자동)'],
         '정책': POLICY_HEAD,
         '지분법': consol_eqm.HEAD,
+        consol_common.PEQ_SHEET: consol_common.PEQ_HEAD,
         '지분변동': consol_events.HEAD,
         consol_structure.SHEET: consol_structure.HEAD,
         consol_assoc.SHEET: consol_assoc.HEAD,
@@ -64,27 +68,36 @@ SCHEMA = {
     }),
     '01': ('회사별', {
         '잔액': ['회사코드', '계정과목', '공시계정', '계정유형'] + [f'기준일{k + 1}' for k in range(KMAX)],
-        'CF': ['회사코드', '기준일 번호', '활동(기초현금/영업/투자/재무)', '구분', '항목', '금액(기능통화)', '연결태그(당기순이익/종속취득대가/종속처분대가/지분거래/이자수취/이자지급/배당수취/배당지급, 공란 = 일반)', '대상회사'],
+        'CF': ['회사코드', '기준일 번호', '활동(기초현금/영업/투자/재무/환율변동효과)', '구분', '항목', '금액(기능통화)', '연결태그(당기순이익/종속취득대가/종속처분대가/지분거래/이자수취/이자지급/배당수취/배당지급, 공란 = 일반)', '대상회사'],
     }),
     '02': ('내부거래', {
-        '채권채무': ['기준일 번호', '채권회사', '채권 계정', '채권 금액(표시통화)', '채무회사', '채무 계정', '채무 금액(표시통화)', '적요'],
-        '수익비용': ['기준일 번호', '수익회사', '수익 계정', '수익 금액(표시통화)', '비용회사', '비용 계정', '비용 금액(표시통화)', '적요'],
+        '채권채무': ['기준일 번호', '채권회사', '채권 계정', '채권 금액(표시통화)', '채무회사', '채무 계정', '채무 금액(표시통화)', '적요'] + consol_common.IC_FX_HEAD,
+        '수익비용': ['기준일 번호', '수익회사', '수익 계정', '수익 금액(표시통화)', '비용회사', '비용 계정', '비용 금액(표시통화)', '적요'] + consol_common.IC_FX_HEAD,
         '미실현_재고': ['기준일 번호', '판매회사', '매입회사', '기말 내부매입 재고(표시통화)', '매출총이익률', '재고 계정', '매출원가 계정',
-                    '기초 미실현이익(선택, 첫 기준일만)', '적요'],
+                    '기초 미실현이익(선택, 첫 기준일만)', '적요',
+                    '중복 평가충당금(매입회사 장부 재고평가충당금 중 미실현이익 해당분, 기말, 양수, 공란 = 0)',
+                    '기초 중복 평가충당금(선택, 첫 기준일만, 기초 미실현이익을 적을 때)'],
         '미실현_유형자산': ['거래번호', '거래일', '판매회사', '매입회사', '매각대금(표시통화)', '판매회사 장부금액(표시통화)',
                       '매입회사 내용연수(월, 0 또는 공란 = 비상각 자산)', '자산 계정', '감가상각누계액 계정(비상각은 공란 가능)',
-                      '감가상각비 계정(비상각은 공란 가능)', '처분이익 계정', '적요', '외부 처분일(연결실체 밖으로 팔린 날, 공란 = 보유)'],
+                      '감가상각비 계정(비상각은 공란 가능)', '처분이익 계정', '적요', '외부 처분일(연결실체 밖으로 팔린 날, 공란 = 보유)',
+                      '상각 개시일(매입회사, 공란 = 거래일)', '연결 잔여 내용연수(월, 판매회사 장부금액을 연결에서 상각할 개월, 공란 = 매입회사 내용연수)',
+                      '자본화 부대비용(매입회사가 자산에 넣은 이전·설치·운반비 중 연결에서 비용, 표시통화)', '부대비용 연결 비용 계정',
+                      '부대비용 자본화일(공란 = 상각 개시일)',
+                      '대체일(비상각 자산이 상각 자산으로 바뀐 날, 예: 건설중 완공, 공란 = 대체 없음)', '대체 후 내용연수(월, 대체일부터)',
+                      '대체 후 자산 계정(공란 = 자산 계정)'],
         '배당': ['기준일 번호', '지급회사', '수취회사(회사코드/외부)', '지급 총액(표시통화)', '지배기업 수취액(표시통화)', '배당금수익 계정', '적요',
                '배당 구분(보통주/우선주/취득전, 공란 = 보통주)',
                '배당일(지분변동 이벤트가 있는 연도에 입력, 공란 = 이벤트 뒤 배당으로 가정)'],
-        'CF내부거래': ['기준일 번호', '회사코드', '활동(영업/투자/재무)', 'CF 항목', '제거액(표시통화, 그 회사 CF 부호)', '적요'],
+        'CF내부거래': ['기준일 번호', '회사코드', '활동(영업/투자/재무/환율변동효과)', 'CF 항목', '제거액(표시통화, 그 회사 CF 부호)', '적요'],
         **consol_ict.SHEETS,
+        consol_common.IC_EXP_SHEET: consol_common.IC_EXP_HEAD,
     }),
     '03': ('PPA', {
         'PPA': ['회사코드', '항목', '계정과목', '공정가치 차액(기능통화, 순자산 증가 +)', '상각(상각/비상각)', '내용연수(월)',
                 '상각누계액 계정', '상각비 계정', '세율(공란 = 회사 세율)'],
         'PPA실현': consol_common.PPA_REAL_HEAD,
         '영업권손상': consol_common.GW_IMP_HEAD,
+        consol_common.TAX_SHEET: consol_common.TAX_HEAD,
         consol_acq.MSHEET: consol_acq.MHEAD,
     }),
     '05': ('환율', {
@@ -97,16 +110,17 @@ SCHEMA = {
     }),
 }
 NUMCOLS = {
-    '회사': (9, 12, 14, 16), '취득시 자본': (3,), '잔액': tuple(range(5, 5 + KMAX)), 'CF': (6,),
-    '채권채무': (4, 7), '수익비용': (4, 7), '미실현_재고': (4, 8), '미실현_유형자산': (5, 6), '배당': (4, 5),
+    '회사': (9, 12, 14, 16, 26, 27), '취득시 자본': (3, 5), consol_common.PEQ_SHEET: (5,), '잔액': tuple(range(5, 5 + KMAX)), 'CF': (6,),
+    '채권채무': (4, 7, 10, 11), '수익비용': (4, 7, 10, 11), '미실현_재고': (4, 8, 10, 11), '미실현_유형자산': (5, 6, 16), '배당': (4, 5),
     'CF내부거래': (5,), 'PPA': (4,), '영업권손상': (3,), '수기조정': (7, 8), '개시자본': (3,), '지분법': tuple(range(3, 11)), '지분변동': (6, 8, 11, 28, 32, 33, 34, 35),
     consol_structure.SHEET: consol_structure.NUMCOLS,
     consol_assoc.SHEET: consol_assoc.NUMCOLS,
     consol_pref.SHEET: consol_pref.NUMCOLS, consol_pref.PSHEET: consol_pref.PNUMCOLS,
     consol_acq.SHEET: consol_acq.NUMCOLS, consol_acq.CSHEET: consol_acq.CNUMCOLS, consol_acq.MSHEET: consol_acq.MNUMCOLS,
     **consol_ict.NUMCOLS,
+    consol_common.IC_EXP_SHEET: (5,),
 }
-DATECOLS = {consol_acq.MSHEET: consol_acq.MDATECOLS, '회사': (8, 11), '미실현_유형자산': (2, 13), 'PPA실현': (3,), '지분변동': (2,), '배당': (9,), consol_structure.SHEET: consol_structure.DATECOLS, **consol_ict.DATECOLS}
+DATECOLS = {consol_acq.MSHEET: consol_acq.MDATECOLS, '회사': (8, 11), '미실현_유형자산': (2, 13, 14, 18, 19), 'PPA실현': (3,), '지분변동': (2,), '배당': (9,), consol_structure.SHEET: consol_structure.DATECOLS, **consol_ict.DATECOLS}
 # 머리행 허용값(드롭다운과 메모). (시트, 열 번호) : 값 목록
 ALLOWED = {
     ('회사', 3): ['지배', '종속', '관계기업', '공동기업'],
@@ -115,13 +129,16 @@ ALLOWED = {
     ('회사', 22): ['자본', '당기손익'],
     ('수기조정', 10): ['Y', 'N'],
     ('잔액', 4): list(consol_common.TYPES),
-    ('CF', 3): ['기초현금', '영업', '투자', '재무'],
+    ('CF', 3): ['기초현금', '영업', '투자', '재무', '환율변동효과'],
+    (consol_common.PEQ_SHEET, 2): ['준비금 전입', '이익소각', '기타포괄손익 대체', '기타'],
     ('CF', 7): ['당기순이익', '종속취득대가', '종속처분대가', consol_events.CF_TAG, '이자수취', '이자지급', '배당수취', '배당지급'],
     ('지분변동', 3): [k for k in consol_events.TYPES],
     ('지분변동', 7): ['Y', 'N'],
     ('배당', 8): ['보통주', '우선주', '취득전'],
     ('PPA', 5): ['상각', '비상각'],
-    ('CF내부거래', 3): ['영업', '투자', '재무'],
+    ('CF내부거래', 3): ['영업', '투자', '재무', '환율변동효과'],
+    (consol_common.IC_EXP_SHEET, 2): ['채권채무', '수익비용'],
+    (consol_common.IC_EXP_SHEET, 6): list(consol_common.IC_EXP_CAUSES),
     ('공시계정', 4): ['재분류', '비재분류'],
 }
 # 작성 예시(작성예시 시트에 둔다. 엔진은 읽지 않는다). 시트 : (설명, 예시 행 목록)
@@ -302,6 +319,7 @@ def make_template(folder):
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
     _sheet(wb, '개시자본', OPEN_EQ_HEAD)
+    _sheet(wb, consol_common.CONF_SHEET, consol_common.CONF_HEAD)
     wb.save(os.path.join(folder, '04_전기연결', '개시자본.xlsx'))
     return folder
 
@@ -324,7 +342,7 @@ def _rows(ws, ncol):
 def read_folder(folder):
     """폴더를 읽어 원시 입력 dict 를 돌려준다. 필수 파일 누락은 errors 에 쌓는다."""
     raw = {'folder': os.path.abspath(folder), 'files': {}, 'errors': [], 'settings': dict(SETTINGS),
-           'carry': [], 'open_equity': []}
+           'carry': [], 'open_equity': [], 'confirmed': []}
     for pre, (title, sheets) in SCHEMA.items():
         path = _find(folder, pre)
         raw['files'][pre] = path
@@ -380,4 +398,6 @@ def read_folder(folder):
             wb = openpyxl.load_workbook(f, data_only=True)
             if '개시자본' in wb.sheetnames:
                 raw['open_equity'] += _rows(wb['개시자본'], 3)
+            if consol_common.CONF_SHEET in wb.sheetnames:
+                raw['confirmed'] += _rows(wb[consol_common.CONF_SHEET], len(consol_common.CONF_HEAD))
     return raw

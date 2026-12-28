@@ -16,7 +16,9 @@ import consol_events
 import consol_policy
 import consol_pref
 import consol_structure
-from consol_common import (SETTINGS, KMAX, TYPES, SIGN, PL, s_, n_, to_date, fy_start, fy_end, fy_label, TECH_DISPOSAL, GW_IMP_ACCT)
+from consol_common import (SETTINGS, KMAX, TYPES, SIGN, PL, s_, n_, to_date, fy_start, fy_end, fy_label, TECH_DISPOSAL, GW_IMP_ACCT,
+                           EQUITY, TAX_SHEET, PEQ_SHEET, SET_HALF, SET_DTNET, SET_CTA, SET_CTL,
+                           SET_CONF_MAT, IC_EXP_SHEET, IC_EXP_CAUSES, r0)
 
 # 공시계정 표시구분 기본값 (공시계정 시트가 없을 때 이름으로 추정)
 # 엔진이 새로 만드는 역할 계정(공시계정 시트에 그 이름 행이 없을 때)의 공시 배치.
@@ -90,6 +92,11 @@ def build(raw):
     m.sm = int(n_(st['회계연도 시작월']) or 1)
     m.half = int(n_(st['월할 기준일(이 날 이후 끝나면 그 달 포함)']) or 15)
     m.tol = n_(st['허용오차(원)']) or 1
+    u = s_(st.get(SET_HALF)).replace(' ', '')
+    if u not in ('', '월', '반월'):
+        m.errors.append(f'설정: 상각 개월 단위 "{u}" 는 월 또는 반월')
+    m.am_unit = '반월' if u == '반월' else '월'
+    m.net = dict(dt=s_(st.get(SET_DTNET)).upper().startswith('Y'), cta=s_(st.get(SET_CTA)), ctl=s_(st.get(SET_CTL)))
     m.post_closing = s_(st['잔액 기준(마감전/마감후)']).startswith('마감후')
     m.dates = []
     for k in range(KMAX):
@@ -125,6 +132,11 @@ def build(raw):
                  ob_base=r[15], ob_rate=r[16], memo=s_(r[17]), retained=n_(r[18]) if len(r) > 18 else 0.0)
         if len(r) > CTRL_COL and s_(r[CTRL_COL]):
             c['ctrl_basis'] = s_(r[CTRL_COL])      # 입력이 있을 때만 싣는다(결과 JSON meta.co 기준선 해시 유지)
+        if len(r) > OB_OPEN_COL and s_(r[OB_OPEN_COL]) != '':
+            c['ob_open'] = n_(r[OB_OPEN_COL])
+            c['ob_open_oci'] = n_(r[OB_OPEN_COL + 1]) if len(r) > OB_OPEN_COL + 1 else 0.0
+            if abs(c['ob_open_oci']) > abs(c['ob_open']) + 0.5 and c['ob_open_oci'] * c['ob_open'] > 0:
+                m.assumptions.append(('투자 이연법인세', code, '기초 잔액보다 기타포괄손익 인식분이 큼(나머지는 이익잉여금 반대 방향)', c['ob_open_oci']))
         m.co[code] = c
         m.order.append(code)
     parents = [c for c in m.order if m.co[c]['role'] == '지배']
@@ -298,13 +310,21 @@ def build(raw):
 
     # ---------------------------------------------------------------- 취득시 자본
     m.acq_eq = {c: {} for c in m.subs}
+    m.open_eq_in = {}     # {종속: {계정: 첫 기간 기초 부호 금액}} 입력이 있는 것만
     for r in raw['취득시 자본']:
         code, a = s_(r[0]), s_(r[1])
         if code in m.acq_eq and a:
             if a not in m.acc:
                 m.errors.append(f'취득시 자본: 계정 {a} 이 잔액 계정에 없음')
                 continue
-            m.acq_eq[code][a] = m.acq_eq[code].get(a, 0) + SIGN[m.acc[a]['type']] * n_(r[2])
+            if s_(r[2]) != '' or len(r) < 5 or s_(r[4]) == '':
+                m.acq_eq[code][a] = m.acq_eq[code].get(a, 0) + SIGN[m.acc[a]['type']] * n_(r[2])
+            if len(r) > 4 and s_(r[4]) != '':
+                if m.acc[a]['type'] not in EQUITY:
+                    m.errors.append(f'취득시 자본: {code} {a} 첫 기간 기초 금액은 자본 계정만')
+                    continue
+                o = m.open_eq_in.setdefault(code, {})
+                o[a] = o.get(a, 0) + SIGN[m.acc[a]['type']] * n_(r[4])
     for code in m.subs:
         if not m.acq_eq[code]:
             k0 = 0
@@ -353,6 +373,8 @@ def build(raw):
         m.ppa[code].append(item)
     _ppa_realization(m, raw, ensure)
     _gw_impairment(m, raw)
+    _tax_rates(m, raw)
+    _parent_equity(m, raw)
 
     def kof(v):
         k = int(n_(v)) - 1
@@ -363,20 +385,28 @@ def build(raw):
         k = kof(r[0])
         if k is None:
             continue
-        m.ic_bs[k].append(dict(a_co=s_(r[1]), a_acct=s_(r[2]), a_amt=n_(r[3]), b_co=s_(r[4]), b_acct=s_(r[5]), b_amt=n_(r[6]), memo=s_(r[7])))
+        m.ic_bs[k].append(dict(a_co=s_(r[1]), a_acct=s_(r[2]), a_amt=n_(r[3]), b_co=s_(r[4]), b_acct=s_(r[5]), b_amt=n_(r[6]), memo=s_(r[7]), **_ic_fx(r)))
     m.ic_pl = [[] for _ in range(m.K)]
     for r in raw['수익비용']:
         k = kof(r[0])
         if k is None:
             continue
-        m.ic_pl[k].append(dict(a_co=s_(r[1]), a_acct=s_(r[2]), a_amt=n_(r[3]), b_co=s_(r[4]), b_acct=s_(r[5]), b_amt=n_(r[6]), memo=s_(r[7])))
+        m.ic_pl[k].append(dict(a_co=s_(r[1]), a_acct=s_(r[2]), a_amt=n_(r[3]), b_co=s_(r[4]), b_acct=s_(r[5]), b_amt=n_(r[6]), memo=s_(r[7]), **_ic_fx(r)))
     m.un_inv = [[] for _ in range(m.K)]
     for r in raw['미실현_재고']:
         k = kof(r[0])
         if k is None:
             continue
-        m.un_inv[k].append(dict(seller=s_(r[1]), buyer=s_(r[2]), inv=n_(r[3]), margin=n_(r[4]), inv_acct=s_(r[5]), cogs=s_(r[6]),
-                                open=(n_(r[7]) if r[7] not in (None, '') else None), memo=s_(r[8])))
+        dup = n_(r[9]) if len(r) > 9 and s_(r[9]) != '' else 0
+        dup_o = n_(r[10]) if len(r) > 10 and s_(r[10]) != '' else 0
+        if dup < 0 or dup_o < 0 or (dup and r0(dup) > r0(n_(r[3]) * n_(r[4]))):
+            m.errors.append(f'미실현_재고: 기준일{k + 1} {s_(r[1])}에서 {s_(r[2])}로 중복 평가충당금은 0 이상, 기말 미실현이익(내부재고 x 이익률) 이하로 적어 주십시오')
+            dup = dup_o = 0
+        row = dict(seller=s_(r[1]), buyer=s_(r[2]), inv=n_(r[3]), margin=n_(r[4]), inv_acct=s_(r[5]), cogs=s_(r[6]),
+                   open=(n_(r[7]) if r[7] not in (None, '') else None), memo=s_(r[8]))
+        if dup or dup_o:
+            row.update(dup=dup, dup_o=dup_o)     # M20: 매입회사 재고평가충당금 중 미실현이익 몫(연결에서 중복). 없으면 종전 그대로
+        m.un_inv[k].append(row)
     m.un_ppe = []
     for r in raw['미실현_유형자산']:
         if not s_(r[0]):
@@ -388,8 +418,61 @@ def build(raw):
             lv = 0
         if ext is not None and to_date(r[1]) is not None and ext < to_date(r[1]):
             m.errors.append(f'미실현_유형자산: 거래 {s_(r[0])} 외부 처분일 {ext.isoformat()} 이 거래일보다 앞섬')
-        m.un_ppe.append(dict(no=s_(r[0]), date=to_date(r[1]), seller=s_(r[2]), buyer=s_(r[3]), price=n_(r[4]), bv=n_(r[5]),
-                             life=int(lv), asset=s_(r[7]), accum=s_(r[8]), dep=s_(r[9]), gain=s_(r[10]), memo=s_(r[11]), ext=ext))
+        row = dict(no=s_(r[0]), date=to_date(r[1]), seller=s_(r[2]), buyer=s_(r[3]), price=n_(r[4]), bv=n_(r[5]),
+                   life=int(lv), asset=s_(r[7]), accum=s_(r[8]), dep=s_(r[9]), gain=s_(r[10]), memo=s_(r[11]), ext=ext)
+        # M20 선택 칸: 상각 개시일, 연결 잔여 내용연수, 자본화 부대비용(연결 비용 계정, 자본화일). 모두 공란이면 종전 그대로
+        x = list(r) + [None] * (21 - len(r))
+        ds = to_date(x[13]) if s_(x[13]) != '' else None
+        rl = n_(x[14]) if s_(x[14]) != '' else None
+        cc = n_(x[15]) if s_(x[15]) != '' else 0
+        cd = to_date(x[17]) if s_(x[17]) != '' else None
+        lab = f'미실현_유형자산: 거래 {s_(r[0])}'
+        # M21 선택 칸: 비상각 자산의 대체(건설중 완공 등). 대체일부터 대체 후 내용연수로 상각 자산과 같이 계산한다
+        td = to_date(x[18]) if s_(x[18]) != '' else None
+        tl = n_(x[19]) if s_(x[19]) != '' else None
+        if td is not None or tl is not None or s_(x[20]):
+            bad = []
+            if lv:
+                bad.append('대체일·대체 후 내용연수 칸은 비상각 자산(내용연수 0 또는 공란) 행에만 적어 주십시오')
+            if td is None or tl is None or tl <= 0 or tl != int(tl):
+                bad.append('대체일과 대체 후 내용연수(1 이상 정수, 월)를 함께 적어 주십시오')
+            if ds is not None:
+                bad.append('대체 행은 상각 개시일 칸 대신 대체일 칸을 씁니다')
+            if ext is not None:
+                bad.append('대체 행의 외부 처분은 아직 계산하지 않습니다. 처분 연도 조정은 수기조정으로 부탁드립니다')
+            if td is not None and row['date'] is not None and td < row['date']:
+                bad.append(f'대체일 {td.isoformat()} 이 거래일보다 앞섭니다')
+            if not s_(r[8]) or not s_(r[9]):
+                bad.append('대체 행은 감가상각누계액 계정과 감가상각비 계정을 적어 주십시오')
+            if bad:
+                m.errors.append(f'{lab} ' + '; '.join(bad))
+            else:
+                lv = int(tl)
+                row.update(life=lv, ds=td, tr=dict(date=td, a0=row['asset'], a1=s_(x[20]) or row['asset']))
+                ds = td
+        if (ds is not None and not row.get('tr')) or rl is not None or cc:
+            if not lv:
+                m.errors.append(f'{lab} 상각 개시일·연결 잔여 내용연수·부대비용 칸은 상각 자산(내용연수 있음)에만 적어 주십시오')
+            elif ext is not None and (rl is not None or cc):
+                m.errors.append(f'{lab} 외부 처분일과 연결 잔여 내용연수·부대비용을 함께 쓰는 경우는 아직 계산하지 않습니다. 처분 연도 조정은 수기조정으로 부탁드립니다')
+            elif ds is not None and row['date'] is not None and ds < row['date']:
+                m.errors.append(f'{lab} 상각 개시일 {ds.isoformat()} 이 거래일보다 앞섭니다')
+            elif rl is not None and (rl <= 0 or rl != int(rl)):
+                m.errors.append(f'{lab} 연결 잔여 내용연수(월) {x[14]} 는 1 이상 정수로 적어 주십시오')
+            elif cc and not s_(x[16]):
+                m.errors.append(f'{lab} 부대비용 연결 비용 계정을 적어 주십시오')
+            elif cc < 0:
+                m.errors.append(f'{lab} 부대비용은 양수로 적어 주십시오')
+            else:
+                if ds is not None and not row.get('tr'):
+                    row['ds'] = ds
+                if rl is not None and int(rl) != int(lv):
+                    row['rlife'] = int(rl)
+                if cc:
+                    row.update(cc=cc, cc_acct=s_(x[16]), cd=cd or ds or row['date'])
+                    if s_(x[16]) not in m.acc:
+                        ensure(s_(x[16]), '비용')
+        m.un_ppe.append(row)
     m.div = [[] for _ in range(m.K)]
     for r in raw['배당']:
         k = kof(r[0])
@@ -405,7 +488,28 @@ def build(raw):
         if dd is not None:
             row['date'] = dd          # 배당일(지분변동 이벤트 연도): 이벤트 전 배당은 이벤트 전 지분율, 이벤트일 순자산에서 차감
         m.div[k].append(row)
-    consol_ict.parse(raw, m)       # 내부충당금·내부사채·내부리스(U16). 시트 없으면 빈 목록
+    consol_ict.parse(raw, m)       # 내부충당금·내부사채·내부리스(U16), 내부보증(M20). 시트 없으면 빈 목록
+    # 내부거래차이(M20, 선택): 양쪽 금액 차이의 원인과 조정 계정
+    m.ic_exp = [[] for _ in range(m.K)]
+    for r in raw.get(IC_EXP_SHEET, []):
+        k = kof(r[0])
+        kind = s_(r[1]).replace(' ', '')
+        lab = f'내부거래차이 기준일{s_(r[0])} {s_(r[2])}/{s_(r[3])}'
+        if k is None or kind not in ('채권채무', '수익비용') or not s_(r[2]) or not s_(r[3]) or not s_(r[6]) or s_(r[4]) == '':
+            m.errors.append(f'{lab}: 기준일 번호, 구분(채권채무/수익비용), 앞 회사, 뒤 회사, 차이 금액, 조정 계정을 모두 적어 주십시오')
+            continue
+        cause = s_(r[5])
+        if cause not in IC_EXP_CAUSES:
+            m.errors.append(f'{lab}: 원인 "{cause}" 는 {"/".join(IC_EXP_CAUSES)} 중 하나로 적어 주십시오')
+            continue
+        a, t = s_(r[6]), s_(r[7])
+        if a not in m.acc:
+            if t in ('자산', '부채', '수익', '비용'):
+                ensure(a, t)
+            else:
+                m.errors.append(f'{lab}: 조정 계정 {a} 이 잔액 계정에 없음(새 계정이면 유형을 적어 주십시오)')
+                continue
+        m.ic_exp[k].append(dict(bs=kind == '채권채무', a_co=s_(r[2]), b_co=s_(r[3]), amt=n_(r[4]), cause=cause, acct=a, memo=s_(r[8])))
     m.cfint = [[] for _ in range(m.K)]
     for r in raw['CF내부거래']:
         k = kof(r[0])
@@ -447,7 +551,7 @@ def build(raw):
             if e['payer'] != m.parent and e['acct'] and e['acct'] not in m.acc:
                 m.errors.append(f'배당: 배당금수익 계정 {e["acct"]} 이 잔액 계정에 없음')
     for e in m.un_ppe:
-        for a in ((e['asset'], e['gain']) if e['life'] == 0 else (e['asset'], e['accum'], e['dep'], e['gain'])):
+        for a in ((e['asset'], e['gain']) if e['life'] == 0 else (e['asset'], e['accum'], e['dep'], e['gain'])) + ((e['tr']['a1'],) if e.get('tr') else ()):
             if a not in m.acc:
                 m.errors.append(f'미실현_유형자산: 계정 {a} 이 잔액 계정에 없음')
 
@@ -460,6 +564,22 @@ def build(raw):
         k = int(n_(r[0])) - 1
         if 0 <= k < m.K and s_(r[1]):
             m.open_equity.setdefault(k, {})[s_(r[1])] = n_(r[2])
+    # 확정연결(선택): 확정된 연결재무제표 금액. 엔진 재구성 금액과 줄마다 대사(verify V45). 계산에는 쓰지 않는다
+    m.confirmed = []
+    for r in raw.get('confirmed', []):
+        lab = f'확정연결 {s_(r[2])}'
+        try:
+            k = int(n_(r[0])) - 1
+        except (TypeError, ValueError):
+            k = -1
+        fs_ = s_(r[1]).replace(' ', '')
+        fs_ = {'재무상태표': 'BS', 'BS': 'BS', '손익계산서': 'PL', '포괄손익계산서': 'PL', 'PL': 'PL'}.get(fs_)
+        if not (0 <= k < m.K) or fs_ is None or not s_(r[2]) or s_(r[3]) == '':
+            m.errors.append(f'{lab}: 기준일 번호(1~{m.K}), 재무제표(재무상태표/손익계산서), 공시계정, 확정 금액을 모두 적어 주십시오')
+            continue
+        m.confirmed.append(dict(k=k, fs=fs_, name=s_(r[2]), amt=n_(r[3]), expl=n_(r[4]) if s_(r[4]) != '' else 0,
+                                why=s_(r[5]) if len(r) > 5 else ''))
+    m.conf_mat = n_(st.get(SET_CONF_MAT)) if s_(st.get(SET_CONF_MAT)) != '' else None
     # 기준일에 어느 회사도 CF 를 넣지 않았으면 연결 현금흐름표를 만들지 않는다(consol_cf.build_cf, V11 INFO).
     # 일부 회사만 빠졌으면 그 회사의 현금 증감 전액을 기타 영업활동으로 가정한다
     m.cf_none = [not any(m.cf[c][k] for c in m.order) for k in range(m.K)]
@@ -516,6 +636,7 @@ def _control_review(m):
                 m.errors.append(f'회사 {s}: 지분 0% 종속기업의 처분·지분변동은 아직 자동 처리하지 않습니다. 수기조정으로 넣어 주시면 반영됩니다')
 
 
+OB_OPEN_COL = 25       # 회사 시트 26·27번째 칸: 투자 이연법인세 기초 잔액과 그중 기타포괄손익 인식분
 CTRL_COL = 22          # 회사 시트 23번째 칸: 지배력 판단 근거(지분율 50% 이하 종속기업)
 
 
@@ -560,11 +681,70 @@ def _ppa_realization(m, raw, ensure):
                     m.errors.append(f'PPA실현: {code} {it["item"]} 실현 비율 누계 {tot:.4f} 이 1 초과')
 
 
+def _ic_fx(r):
+    """내부거래 행 끝 세 칸(거래통화, 앞 회사·뒤 회사 거래통화 금액). 셋 다 있을 때만."""
+    if len(r) < 11 or s_(r[8]) == '' or s_(r[9]) == '' or s_(r[10]) == '':
+        return {}
+    return dict(ccy=s_(r[8]).upper(), a_fc=n_(r[9]), b_fc=n_(r[10]))
+
+
+def _tax_rates(m, raw):
+    """03_PPA 기간별세율 시트: m.tax_k {(종속, k): dict(ppa, ob)}, k = -1 은 첫 기간 전. 세율은 다음 행이 나올 때까지 이어진다."""
+    m.tax_k = {}
+    for i, r in enumerate(raw.get(TAX_SHEET) or [], 2):
+        s = s_(r[0])
+        if not s:
+            continue
+        k = int(n_(r[1])) - 1
+        if s not in m.subs or s_(r[1]) == '' or not -1 <= k < m.K:
+            m.errors.append(f'기간별세율: {i}행 회사코드 {s} 또는 기준일 번호 {s_(r[1])} 확인')
+            continue
+        x = {}
+        for key, v in (('ppa', r[2]), ('ob', r[3])):
+            if s_(v) != '':
+                x[key] = n_(v)
+                if not 0 <= x[key] < 1:
+                    m.errors.append(f'기간별세율: {i}행 세율 {s_(v)} 은 0 이상 1 미만')
+        if (s, k) in m.tax_k:
+            m.errors.append(f'기간별세율: {s} 기준일 번호 {k + 1} 행 중복')
+        m.tax_k[(s, k)] = x
+
+
+def tax_at(m, s, k, key):
+    """기준일 k(0 부터, -1 = 첫 기간 전)에 쓰는 기간별 세율. 그 기준일까지 입력한 마지막 행, 없으면 None."""
+    out = None
+    for j in range(-1, k + 1):
+        v = (m.tax_k.get((s, j)) or {}).get(key)
+        if v is not None:
+            out = v
+    return out
+
+
+def _parent_equity(m, raw):
+    """00_연결구조 지배기업자본변동 시트: 지배기업 자본 항목 사이 대체. m.peq[k] = [dict(kind, dec, inc, amt, memo)]."""
+    m.peq = [[] for _ in range(m.K)]
+    for i, r in enumerate(raw.get(PEQ_SHEET) or [], 2):
+        k = int(n_(r[0])) - 1
+        dec, inc, v = s_(r[2]), s_(r[3]), n_(r[4])
+        if not 0 <= k < m.K:
+            m.errors.append(f'지배기업자본변동: {i}행 기준일 번호 {s_(r[0])} 확인')
+            continue
+        bad = [a or '(공란)' for a in (dec, inc) if a not in m.acc or m.acc[a]['type'] not in EQUITY or a == m.A['NCI']]
+        if bad:
+            m.errors.append(f'지배기업자본변동: {i}행 계정 {", ".join(bad)} 이 지배기업 자본 계정이 아님')
+            continue
+        if v <= 0 or dec == inc:
+            m.errors.append(f'지배기업자본변동: {i}행 금액은 양수이고 두 계정이 달라야 함')
+            continue
+        m.peq[k].append(dict(kind=s_(r[1]) or '기타', dec=dec, inc=inc, amt=v, memo=s_(r[5])))
+
+
 def _gw_impairment(m, raw):
     """03_PPA 영업권손상 시트(U11): 기준일별 영업권 손상차손 입력(손상검사 계산은 범위 밖). m.gw_imp {(종속, k): dict(amt, acct)}.
 
     금액은 기능통화, 회계연도 시작부터 그 기준일까지 누계(기준일마다 개시 상태에서 다시 계산하므로). 음수(환입)는 V01."""
     m.gw_imp = {}
+    m.gw_imp0 = {}        # 첫 기간 전 손상 누계(기준일 번호 0). 이월 자료 없이 재구성할 때 개시분개
     for r in raw.get('영업권손상', []):
         code = s_(r[0])
         k = int(n_(r[1])) - 1
@@ -572,6 +752,12 @@ def _gw_impairment(m, raw):
         acct = s_(r[3]) or GW_IMP_ACCT
         if code not in m.subs:
             m.errors.append(f'영업권손상: 회사코드 {code} 가 회사 시트의 종속기업이 아님')
+            continue
+        if s_(r[1]) == '0' or (r[1] not in (None, '') and n_(r[1]) == 0):
+            if v < 0:
+                m.errors.append(f'영업권손상: {code} 첫 기간 전 손상 누계 {v:,.0f} 은 0 이상')
+            elif v:
+                m.gw_imp0[code] = m.gw_imp0.get(code, 0) + v
             continue
         if not 0 <= k < m.K:
             m.errors.append(f'영업권손상: {code} 기준일 번호 {s_(r[1])} 범위 밖')

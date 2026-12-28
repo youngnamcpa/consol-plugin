@@ -10,7 +10,7 @@ import consol_assoc
 import consol_policy
 
 from consol_common import PL, is_fy_end, r0, EQUITY
-from consol_entries import period, close_state, ppe_realized
+from consol_entries import period, close_state, ppe_realized, ppe_parts, ppa_rates
 from consol_fs import statements, nci_expected, cta_expected, present
 from consol_cf import build_cf
 from consol_tax import rollforward
@@ -39,15 +39,15 @@ def _dt_expected(m, P):
         c = m.co[s]
         rc = P.tr[s]['rc']
         rl = L.get('rl') or [0.0] * len(m.ppa[s])       # 비상각 항목 실현 비율 누계(U10)
-        dtl_fc = sum((it['fvd'] * (1 - rl[i]) - L['cum_fc'][i]) * it['tax'] for i, it in enumerate(m.ppa[s]))
+        tx = ppa_rates(m, s, L)
+        dtl_fc = sum((it['fvd'] * (1 - rl[i]) - L['cum_fc'][i]) * tx[i] for i, it in enumerate(m.ppa[s]))
         out['PPA'] += -r0(dtl_fc * rc)
         out['외부차이'] += L['ob_book']
     for (seller, buyer, inv, cogs), u in P.un_inv.items():
         out['미실현재고'] += r0(u * m.co[buyer]['tax'])
     for e in m.un_ppe:
         if e['no'] in P.un_ppe:
-            G = r0(e['price'] - e['bv'])
-            u = G - ppe_realized(e, P.un_ppe[e['no']])
+            u = ppe_parts(P, e)[2]
             out['미실현유형자산'] += r0(u * m.co[e['buyer']]['tax'])
     out['외부차이'] += consol_assoc.dt_expected(P)       # 관계기업 투자 일시적차이(U20)
     return out
@@ -134,6 +134,18 @@ def open_review(m, P, opening_eq, has_carry):
             add(nm, '취득 이후 첫 기간 전 지분 변동', '없음으로 계산', 'text', '지분변동 이력이 없어 취득일 지분율이 기초까지 이어졌다고 보았습니다',
                 f'{acq}부터 {(P.F - ONE).isoformat()}까지 추가취득, 처분, 증자가 있었는지 알려 주시겠어요?')
         life = consol_policy.gw_amort_months(m.policy, s)
+        if not life and not gaap and rec.get('gw', 0) > 0:
+            imp0 = (m.gw_imp0 or {}).get(s)
+            add(nm, '첫 기간 전 영업권 손상 누계', imp0 or 0, 'amt', '입력한 손상 누계를 개시분개에 넣었습니다' if imp0 is not None else
+                '첫 기간 전 손상 자료가 없어 0 으로 계산했습니다', '입력값 반영' if imp0 is not None else '전기까지 인식한 영업권 손상차손이 있으면 금액을 알려 주시겠어요?')
+        oc_in = m.open_eq_in.get(s) or {}
+        oci0 = {a: -v for a, v in P.info[s]['open']['fc'].items() if m.acc[a]['type'] == '자본-OCI누계' and abs(v) >= 0.5 and a != m.A['CTA']}
+        for a, v in sorted(oci0.items()):
+            add(nm, f'{a} 첫 기간 기초 금액(기능통화)', v, 'amt', '입력한 전기말 금액을 썼습니다' if a in oc_in else '전기말 금액 자료가 없어 기말 금액을 기초로 두었습니다',
+                '입력값 반영' if a in oc_in else f'{(P.F - ONE).isoformat()} 금액을 알려 주시겠어요?')
+        if c['ob']:
+            add(nm, '투자 일시적차이 이연법인세 전기말 잔액(부채 +)', c.get('ob_open', 0), 'amt', '입력한 전기말 잔액을 썼습니다' if 'ob_open' in c else
+                '전기말 잔액 자료가 없어 0 에서 시작해 누적액을 당기에 인식했습니다', '입력값 반영' if 'ob_open' in c else '전기말 연결의 투자 일시적차이 이연법인세 잔액을 알려 주시겠어요?')
         if life and rec.get('gw', 0) > 0:
             add(nm, '영업권 누적 상각(기초까지)', rec['gw_amort'], 'amt',
                 f'내용연수 {life // 12}년{" " + str(life % 12) + "개월" if life % 12 else ""}, 취득일부터 기초까지 {rec.get("gw_am_m") or 0}개월 정액 상각했습니다',
@@ -216,11 +228,21 @@ def compute(m):
             res['eqtx'] = P.eqtx          # 지분변동 자본거래 차액 누계(V18), 이벤트가 있는 실행만
         if consol_assoc.active(m):
             res['assoc'] = P.asc          # 관계기업 지분법 내역(V22), 관계기업이 있는 실행만
+        rfx = {s_: dict(events=r_.get('events') or [], event_rate=(r_.get('fx') or {}).get('event_rate') or {},
+                        open_less=r_.get('open_less') or {})
+               for s_, r_ in (getattr(P, 'recon', None) or {}).items()
+               if (m.co[s_]['foreign'] and r_.get('events')) or r_.get('open_less') or (r_.get('fx') or {}).get('event_rate')}
+        if rfx:
+            res['recon_fx'] = rfx         # M21 재구성 근거(해외 첫 기간 전 지분변동 구간, 이벤트일 환율 자본, 기초 금액 되돌림). 렌더 수식 선택용, 해당 회사가 있는 실행만
         oc = open_review(m, P, opening_eq, bool(st))
         if oc:
             res['open_chk'] = oc          # 개시 확인 표(재구성한 기간만)
+        if getattr(P, 'un_ppe_x', None):
+            res['un_ppe_x'] = P.un_ppe_x  # M20 내부 유형자산 추가 조정(있는 실행만)
         if getattr(P, 'ic_rows', None):
             res['ic_rows'] = P.ic_rows    # 내부충당금·사채·리스 대사 원천(V40), 해당 시트가 있는 실행만
+        if getattr(P, 'net_rows', None):
+            res['tax_net'] = P.net_rows   # 같은 회사 법인세 상계 표시 원천(설정에서 켠 실행만)
         results.append(res)
         if is_fy_end(P.d, m.sm):
             cst = close_state(m, P)

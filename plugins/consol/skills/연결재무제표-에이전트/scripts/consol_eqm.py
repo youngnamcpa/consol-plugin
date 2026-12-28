@@ -31,6 +31,7 @@ HEAD = ['회사코드(종속)', '기준일 번호', '투자주식 장부금액(�
         '지분법손익 계정', '지분법자본변동 계정', '지분법이익잉여금변동 계정(공란 = 이익잉여금 계정)', '비고']
 DEFAULT_PL = ('지분법손익', '지분법이익')
 DEFAULT_CEQ = '지분법자본변동'
+DEFAULT_DIV = '배당금수익'
 
 
 def _blank(v):
@@ -115,6 +116,9 @@ def parse(raw, m):
         # 원가 환원 분개가 배당금수익을 다시 만든다. 지분법 장부에는 배당금수익 계정이 없을 수 있다
         for k in range(m.K):
             for e in m.div[k]:
+                if e['payer'] == s and not e['acct'] and e['parent']:
+                    # 지분법 장부에는 배당금수익이 없다. 원가 환원과 배당 제거가 서로 지우는 중간 계정이라 기본 이름을 쓴다
+                    e['acct'] = DEFAULT_DIV
                 if e['payer'] == s and e['acct'] and e['acct'] not in m.acc:
                     m.ensure(e['acct'], '수익', e['acct'])
 

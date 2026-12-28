@@ -16,7 +16,7 @@
   V44 연결 현금흐름표 줄별 연결범위 재분류: 01 CF 연결태그(종속취득대가·종속처분대가) 행을 대상회사별로 나눠 원래 줄 되돌림과 순현금 줄을
       독립 재계산(줄 합계만 맞고 줄 배치가 틀린 경우, 예 같은 항목명 줄에 여러 종속기업 대가가 있을 때 중복 되돌림)
   V35 미실현 재고 제거: 02 미실현_재고 시트 행(판매·매입회사가 연결 범위 안)의 기말 미실현이익 = 기말 내부매입 재고 x 매출총이익률
-      (원 단위 반올림)을 재고 계정별로 더해, 엔진 미실현재고 분개의 재고 계정 누계(개시 포함) = - 기말 미실현이익과 대사
+      (원 단위 반올림) - 중복 평가충당금(10번째 칸)을 재고 계정별로 더해, 엔진 미실현재고 분개의 재고 계정 누계(개시 포함) = - 기말 미실현이익과 대사
   V19 입력(지분변동 시트 행 직접 읽기): 단계취득 지배기업 장부 대체손익 = 지배기업 잔액 그 계정의 취득 기준일 손익(이익 +, 다르면 REVIEW:
       계정을 다른 거래와 함께 쓰거나 금액 입력 오류), 엔진 단계취득 분개의 대체손익 제거 줄 = - 입력값.
       지분율 변동 유상증자 신주발행비 총액: 지배기업 대가 <= 순자산 변동액 + 발행비(발행 총액), 넘으면 REVIEW
@@ -208,9 +208,29 @@ def _recl_in(raw, s, k, f0, d1, rows):
     return cap - acq_cap - kk
 
 
+def _fx_explained(R, raw, k, r):
+    """내부거래 행의 환산 차이(앞 회사 - 뒤 회사)를 입력 행에서 다시 계산한다. 거래통화 칸이 없거나 장부 환율이 입력 환율 범위 밖이면 0."""
+    a, b = _r0(_n(r[3])), _r0(_n(r[6]))
+    if len(r) < 11 or not _s(r[8]) or not _s(r[9]) or not _s(r[10]) or a == b:
+        return 0
+    ccy, fa, fb = _s(r[8]).upper(), _n(r[9]), _n(r[10])
+    if ccy == R['meta']['pres'] or not fa or not fb:
+        return 0
+    qs = [x[w] for (c, kk, _), x in _rates(raw).items() if c == ccy and kk in (k, k - 1) for w in ('close', 'avg') if x[w]]
+    q1, q2 = _n(r[3]) / fa, _n(r[6]) / fb
+    if not qs or min(q1, q2) < 0.95 * min(qs) or max(q1, q2) > 1.05 * max(qs):
+        return 0
+    return a - b if abs(fa - fb) < 0.005 else _r0(fb * q1 - _n(r[6]))
+
+
 def v34(R, raw, add):
     for P in R['periods']:
         k, lab = P['k'], P['label']
+        fxd = sum(_fx_explained(R, raw, k, r) for r in raw.get('채권채무') or [] if _k(r[0]) == k)
+        fxd -= sum(_fx_explained(R, raw, k, r) for r in raw.get('수익비용') or [] if _k(r[0]) == k)
+        gfx = sum(e['amt'] for e in P['entries'] if e['kind'] == '내부거래' and e.get('ic') == 'FXD')
+        if fxd or gfx:
+            add(k, 'V34', f'{lab} 내부거래 환산 차이 = 거래통화 금액과 장부 환율 독립 재계산', gfx - fxd, abs(gfx - fxd) < 0.5)
         exp = {}
         n = 0
         for r in raw.get('채권채무') or []:
@@ -255,7 +275,7 @@ def v35(R, raw, add):
             seller, buyer = _s(r[1]), _s(r[2])
             if not all(x == parent or x in scope for x in (seller, buyer)):
                 continue
-            keyed[(seller, buyer, _s(r[5]), _s(r[6]))] = _r0(_n(r[3]) * _n(r[4]))     # 같은 키 행은 마지막 행(입력 규약)
+            keyed[(seller, buyer, _s(r[5]), _s(r[6]))] = _r0(_n(r[3]) * _n(r[4])) - (_r0(_n(r[9])) if len(r) > 9 else 0)     # 같은 키 행은 마지막 행(입력 규약). 중복 평가충당금 차감(M20)
         exp = {}
         n = len(keyed)
         for (_, _, a, _), u in keyed.items():
@@ -333,7 +353,8 @@ def v44(R, raw, add):
                     co = meta['co'][s_]
                     oc = sum(_n(r[5]) for r in raw.get('CF') or [] if _k(r[1]) == k and _s(r[0]) == s_ and _s(r[2]) == '기초현금')
                     cash = _r0(oc * (co.get('acq_rate') or 1.0)) if co.get('foreign') else _r0(oc)
-                    put(nm_acq, sum(xs or [0]) + cash + ((P['info'].get(s_) or {}).get('acq_cost', 0) if xs else 0))
+                    pi = P['info'].get(s_) or {}
+                    put(nm_acq, sum(xs or [0]) + cash + (pi.get('acq_cost_paid', pi.get('acq_cost', 0)) if xs else 0))
                 else:
                     put(nm_disp, sum(xs or [0]) - (cf.get('close_cos') or {}).get(s_, 0))
         if not exp:

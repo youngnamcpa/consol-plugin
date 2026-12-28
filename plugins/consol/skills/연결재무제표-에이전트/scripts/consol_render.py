@@ -15,9 +15,23 @@ import re
 
 import openpyxl
 import consol_policy
-from consol_common import roman, r0, months_between, TECH_DISPOSAL as TECH
+from consol_common import roman, r0, months_between, amort_months, TECH_DISPOSAL as TECH, IC_DIFF_BS
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter as CL
+
+
+def _hist_d(label):
+    """자본 환율 이력 행의 연도 또는 일자 칸을 날짜로(엔진 consol_entries._hist_date 와 같은 규칙)."""
+    import datetime as dt_
+    t = '' if label is None else str(label).strip()
+    mm = re.search(r'(\d{4})-(\d{1,2})-(\d{1,2})', t)
+    if mm:
+        try:
+            return dt_.date(int(mm.group(1)), int(mm.group(2)), int(mm.group(3)))
+        except ValueError:
+            return None
+    ys = re.findall(r'(?<!\d)(\d{4})(?!\d)', t)
+    return dt_.date(int(ys[-1]), 12, 31) if ys else None
 
 FONT = '나눔바른고딕'
 NUM = '#,##0;[Red](#,##0);-'
@@ -613,6 +627,21 @@ def _mb_x(s, e, h):
             f'+IF(DAY({s})<={h},1,0)+IF(DAY({e})>={h},1,0)))')
 
 
+_AMU = ['월']
+
+
+def _am_x(s, e, h):
+    """영업권·공정가치 차액 상각 개월 엑셀식. 설정이 반월이면 1~15일, 16일 이후를 반 달씩 센다(consol_common.amort_months 와 같은 규칙)."""
+    if _AMU[0] != '반월':
+        return _mb_x(s, e, h)
+    ix = lambda d: f'(YEAR({d})*12+MONTH({d})+IF(DAY({d})>15,0.5,0))'
+    return f'IF({e}<{s},0,{ix(f"{e}+1")}-{ix(s)})'
+
+
+def _am_v(s, e, h):
+    return amort_months(s, e, h, _AMU[0])
+
+
 def _date_f(d):
     return f'DATE({d.year},{d.month},{d.day})'
 
@@ -687,7 +716,7 @@ def _s(v):
 
 # ====================================================================== render
 SRC_KEYS = ('SRC', 'RT', 'SST', 'SCO', 'SAQ', 'SPPA', 'SCF', 'SICB', 'SICP', 'SUI', 'SDV', 'SCFI', 'SFXH', 'SUP', 'SEQM', 'SEV', 'SASC',
-            'SOWN', 'SPF', 'SPFP', 'SCNS', 'SCTG', 'SPPR', 'SGWI', 'SMPA', 'SMAN', 'SOEQ', 'SICA', 'SIBD', 'SILS', 'SCAR', 'SCST')
+            'SOWN', 'SPF', 'SPFP', 'SCNS', 'SCTG', 'SPPR', 'SGWI', 'SMPA', 'SMAN', 'SOEQ', 'SICA', 'SIBD', 'SILS', 'SIGU', 'SIXD', 'SCAR', 'SCST', 'STAX', 'SPEQ')
 INP_SHEETS = (('SST', '00_연결구조.xlsx', '설정', '연결 설정'), ('SCO', '00_연결구조.xlsx', '회사', '회사'),
               ('SAQ', '00_연결구조.xlsx', '취득시 자본', '취득시 자본'), ('SPPA', '03_PPA.xlsx', 'PPA', 'PPA 입력'),
               ('SCF', '01_회사별.xlsx', 'CF', '회사별 현금흐름'), ('SICB', '02_내부거래.xlsx', '채권채무', '내부 채권채무'),
@@ -695,11 +724,13 @@ INP_SHEETS = (('SST', '00_연결구조.xlsx', '설정', '연결 설정'), ('SCO'
               ('SDV', '02_내부거래.xlsx', '배당', '배당'), ('SCFI', '02_내부거래.xlsx', 'CF내부거래', 'CF내부거래'),
               ('SUP', '02_내부거래.xlsx', '미실현_유형자산', '미실현 유형자산'), ('SICA', '02_내부거래.xlsx', '내부충당금', '내부충당금'),
               ('SIBD', '02_내부거래.xlsx', '내부사채', '내부사채'), ('SILS', '02_내부거래.xlsx', '내부리스', '내부리스'),
+              ('SIGU', '02_내부거래.xlsx', '내부보증', '내부보증'), ('SIXD', '02_내부거래.xlsx', '내부거래차이', '내부거래차이'),
               ('SEQM', '00_연결구조.xlsx', '지분법', '지분법'),
               ('SEV', '00_연결구조.xlsx', '지분변동', '지분변동'), ('SOWN', '00_연결구조.xlsx', '소유관계', '소유관계'),
               ('SASC', '00_연결구조.xlsx', '관계기업', '관계기업'), ('SPF', '00_연결구조.xlsx', '우선주', '우선주'),
               ('SPFP', '00_연결구조.xlsx', '우선주기간', '우선주기간'), ('SCNS', '00_연결구조.xlsx', '취득대가', '취득대가'),
               ('SCTG', '00_연결구조.xlsx', '조건부대가', '조건부대가'), ('SPPR', '03_PPA.xlsx', 'PPA실현', 'PPA실현'),
+              ('STAX', '03_PPA.xlsx', '기간별세율', '기간별세율'), ('SPEQ', '00_연결구조.xlsx', '지배기업자본변동', '지배기업자본변동'),
               ('SGWI', '03_PPA.xlsx', '영업권손상', '영업권손상'), ('SMPA', '03_PPA.xlsx', '측정기간조정', '측정기간조정'),
               ('SFXH', '05_환율.xlsx', '자본환율', '자본환율'), ('SMAN', '06_수기조정.xlsx', '수기조정', '수기조정'),
               ('SOEQ', '04_전기연결/*.xlsx', '개시자본', '개시자본'))
@@ -713,6 +744,7 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
     R = json.load(open(result_json, encoding='utf-8'))
     V = json.load(open(verify_json, encoding='utf-8')) if verify_json else dict(rows=[])
     meta = R['meta']
+    _AMU[0] = meta.get('amort_unit') or '월'
     acc = meta['acc']
     A = meta['A']
     co = meta['co']
@@ -883,10 +915,26 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                     parts.append(cell if SIGN[t2] > 0 else -cell)
                 elif k2 == i and t2 in ('수익', '비용'):
                     parts.append(-cell if SIGN[t2] > 0 else cell)
-            drs = [ref(names['SDV'], q_, 4) for q_, rw in SR('SDV') if _ival(rw[0]) == i + 1 and _s(rw[1]) == c and not _s(rw[7])] if 'SDV' in names else []
+            drs = [ref(names['SDV'], q_, 4) for q_, rw in SR('SDV') if _ival(rw[0]) == i + 1 and _s(rw[1]) == c and _s(rw[7]) in ('', '보통주')] if 'SDV' in names else []
             x = xsum(parts) - (xsum(drs) if drs else X('0', 0)) if parts else None
         fput(wsrc, rr, 5 + i, x, SIGN[acc[a]['type']] * v, '미완 working: 처분 종속기업 순자산 재구성', num=True, fill=F_CALC)
     cox = lambda s, col: ref(names['SCO'], CO_ROW[s], col) if s in CO_ROW else None     # 회사 시트 열(1부터)
+
+    def filled(key, rr, col):
+        row = IN[key][rr - 3]
+        return len(row) >= col and row[col - 1] not in (None, '')
+
+    def cell_x(key, rr, col):
+        """원천 시트 칸 참조. 공란은 0."""
+        return ref(names[key], rr, col) if filled(key, rr, col) else X('0', 0)
+    common_div = lambda row: _s(row[7]) in ('', '보통주')       # 배당 구분 공란 = 보통주
+
+    def co_tax(s):
+        """회사 세율 칸. 공란이면 지배기업 세율 칸."""
+        for c_ in (s, meta['parent']):
+            if c_ in CO_ROW and filled('SCO', CO_ROW[c_], 5):
+                return cox(c_, 5)
+        return X('0', 0) if CO_ROW else None
     AQ_ROWS = {}
     for rr, row in SR('SAQ'):
         AQ_ROWS.setdefault(_s(row[0]), []).append((rr, _s(row[1])))
@@ -1020,16 +1068,30 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             _BK.val[(AJt, f'J{Ln["r"]}')] = -e['amt']
     carry_acct = lambda a: RE_ if is_pl(a) else a
     ADJ_KINDS = ('미실현재고', '미실현유형자산')
+    ICT = ('내부충당금', '내부사채', '내부리스', '내부보증')
 
     def adj_flag(Ln):
-        """비지배 배분 순이익 조정 귀속 회사(PPA 상각은 그 종속기업, 내부 미실현은 판매회사가 종속기업일 때)."""
+        """비지배 배분 순이익 조정 귀속 회사(PPA 상각은 그 종속기업, 내부 미실현은 판매회사, 내부 충당금·사채·리스는 손익을 인식한 회사가 종속기업일 때,
+        수기조정은 비지배 배분 Y 인 블록 종속기업)."""
         e = Ln['e']
         if e['sec'] == '당기' and is_pl(e['acct']):
             if e['kind'] == 'PPA상각':
                 return e['blk']
             if e['kind'] in ADJ_KINDS:
-                m_ = re.search(r'(?:^|\s)(\S+)에서 (\S+)로', Ln['J']['memo'] or '')
+                m_ = re.search(r'(?:^|\s)(\S+)에서 (\S+)로', Ln['J']['memo'] or '') or re.search(r' 판매 (\S+) 매입 (\S+) ', Ln['J']['memo'] or '')
                 if m_ and m_.group(1) in co and m_.group(1) != meta['parent']:
+                    return m_.group(1)
+            if e['kind'] == '수기조정' and (co.get(e['blk']) or {}).get('nci', 0) > 0:
+                for _, row in SR('SMAN'):        # 비지배 배분 칸 Y 인 입력 행
+                    if _ival(row[0]) == Ln['i'] + 1 and _s(row[1]) == e['blk'] and _s(row[3]) == _s(Ln['J']['memo']) and _s(row[4]) == e['acct'] \
+                            and len(row) > 9 and _s(row[9]).upper() == 'Y' and abs(_fnum(row[6]) - _fnum(row[7]) - e['amt']) <= 0.5:
+                        return e['blk']
+            if e['kind'] in ICT:
+                pat = {'내부충당금': r'^(\S+) 내부 채권\(', '내부사채': r' 보유 (\S+) 발행 사채',
+                       '내부보증': (r' 보증 (\S+) 금융보증 제거' if e['sub'] == '피보증회사 보증비용 제거' else r'^\S+ (\S+) 보증 ')}.get(e['kind']) \
+                    or (r'(\S+) 제공 ' if e['sub'] == '리스제공자 리스수익 제거' else r' 제공 (\S+) 이용')
+                m_ = re.search(pat, Ln['J']['memo'] or '')
+                if m_ and m_.group(1) in co and m_.group(1) != meta['parent'] and co[m_.group(1)].get('nci', 0) > 0:
                     return m_.group(1)
         return ''
     DT_CATS = {'PPA': ('투자자본상계', 'PPA상각', '환산'), '미실현재고': ('미실현재고',), '미실현유형자산': ('미실현유형자산',),
@@ -1061,18 +1123,43 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
     AJ = q('AJ')
     rng = lambda c, i: f'{AJ}!${c}${pblk[i][0]}:${c}${pblk[i][1]}'
 
+    AJ_GET = {'D': lambda L: L['e']['acct'], 'O': lambda L: L['e']['blk'], 'M': lambda L: L['e']['kind'],
+              'P': lambda L: L['key'], 'Q': lambda L: L['e'].get('nci') or '', 'R': lambda L: L['adj'],
+              'S': lambda L: L['e']['sec'], 'A': lambda L: 'PL' if is_pl(L['e']['acct']) else 'BS',
+              'L': lambda L: L['e'].get('cf') or '', 'T': lambda L: L['dt'], 'U': lambda L: L['up'],
+              'V': lambda L: L['e'].get('oci') or ''}
+
+    def aj_match(L, crit):
+        return all((AJ_GET[c_](L) != v_[2:]) if v_.startswith('<>') else (AJ_GET[c_](L) == v_) for c_, v_ in crit.items())
+
     def aj_sumifs(i, crit, signed=True):
         """기간 i 조정분개 중 crit(열 -> 값) 줄의 차변 - 대변 합계식(signed) 과 값."""
         cs = ','.join(f'{rng(col, i)},"{v}"' for col, v in crit.items())
-        getter = {'D': lambda L: L['e']['acct'], 'O': lambda L: L['e']['blk'], 'M': lambda L: L['e']['kind'],
-                  'P': lambda L: L['key'], 'Q': lambda L: L['e'].get('nci') or '', 'R': lambda L: L['adj'],
-                  'S': lambda L: L['e']['sec'], 'A': lambda L: 'PL' if is_pl(L['e']['acct']) else 'BS',
-                  'L': lambda L: L['e'].get('cf') or '', 'T': lambda L: L['dt'], 'U': lambda L: L['up'],
-                  'V': lambda L: L['e'].get('oci') or ''}
-        eq = lambda g, val: (g != val[2:]) if val.startswith('<>') else (g == val)
-        v = sum(L['e']['amt'] for L in LINES[i] if all(eq(getter[col](L), val) for col, val in crit.items()))
+        v = sum(L['e']['amt'] for L in LINES[i] if aj_match(L, crit))
         f = f'SUMIFS({rng("E", i)},{cs})-SUMIFS({rng("F", i)},{cs})'
         return X(f, v)
+
+    def aj_lines(ls):
+        """조정분개 줄 목록의 차변 - 대변 합계를 줄 셀로 직접 더한다(이어진 행은 SUM 으로 묶음).
+        분개가 다시 참조하는 근거 칸에는 범위 합계(aj_sumifs) 대신 이 식을 쓴다. 범위 합계는 그 분개 줄까지 품어 순환 참조가 된다."""
+        ls = sorted(ls, key=lambda L: L['r'])
+        f, n = '', 0
+        while n < len(ls):
+            m2 = n
+            while m2 + 1 < len(ls) and ls[m2 + 1]['r'] == ls[m2]['r'] + 1:
+                m2 += 1
+            a_, b_ = ls[n]['r'], ls[m2]['r']
+            if a_ == b_:
+                f += f"+{AJ}!E{a_}" if ls[n]['e']['amt'] > 0 else f"-{AJ}!F{a_}"
+            else:
+                f += f"+SUM({AJ}!E{a_}:E{b_})-SUM({AJ}!F{a_}:F{b_})"
+            n = m2 + 1
+        return X(f.lstrip('+') or '0', sum(L['e']['amt'] for L in ls))
+
+    def aj_cells(i, crit):
+        """aj_sumifs 와 같은 조건의 줄 셀 합계. 식이 너무 길면 범위 합계."""
+        x = aj_lines([L for L in LINES[i] if aj_match(L, crit)])
+        return x if len(x.f) < 4000 else aj_sumifs(i, crit)
 
     # ================================================================ 5. 환산_working
     w = W(sh['FX'], expect)
@@ -1082,6 +1169,40 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
     refs['cta'] = {}
     TRC = {}              # (기간, 회사, 계정) -> [표시통화 행]
     FXB = {}              # (기간, 회사) -> dict(rows={계정: 행}, a, b, cta)
+    from consol_events import CAPITAL, CASH_SIGN, ICOST_COL, K_SIGN, TYPES
+
+    def rfx_of(i, s):
+        """엔진 M21 재구성 근거(해외 첫 기간 전 지분변동 구간, 이벤트일 환율 자본, 기초 금액 되돌림). 없으면 빈 dict."""
+        P_ = Ps[i]
+        x_ = (P_.get('recon_fx') or {}).get(s) or {}
+        if not x_ and s in (P_.get('open_less') or {}):
+            x_ = dict(open_less=P_['open_less'][s])
+        return x_
+
+    def ev_type(row):
+        return TYPES.get(_s(row[2]).replace(' ', '').replace('(지배력유지)', ''))
+
+    def ev_rows(s, lo=None, hi=None, types=None):
+        """지분변동 시트 행(일자, 행 순). lo <= 이벤트일 <= hi, 유형 제한."""
+        return sorted([(rr, row) for rr, row in EVR.get(s, []) if (lo is None or _dd(row[1]) >= lo) and (hi is None or _dd(row[1]) <= hi)
+                       and (ev_type(row) in types if types else True)], key=lambda x: (_dd(x[1][1]), x[0]))
+
+    def ev_k(rr, row):
+        """종속기업 순자산 변동액(기능통화, 증자 +, 감자·자기주식 취득 -)."""
+        v = cell_x('SEV', rr, 8)
+        sg = K_SIGN.get(ev_type(row), 0)
+        return X(f'ABS({v.f})' if sg > 0 else f'-ABS({v.f})', sg * abs(v.v)) if sg else X('0', 0)
+
+    def cap_rate_x(i, s):
+        """당기 자본 변동 이벤트의 순자산 변동액 가중 환율(이벤트일 환율 칸, 공란 = 평균환율)."""
+        evs = ev_rows(s, D_(Ps[i]['fy_start']), D_(Ps[i]['date']), CAPITAL)
+        rx = [ref(names['SEV'], rr, 9) if filled('SEV', rr, 9) else rate_x(i, s, 'ra') for rr, _ in evs]
+        if not evs or any(x_ is None for x_ in rx):
+            return None
+        if len(evs) == 1:
+            return rx[0]
+        ks = [ev_k(rr, row) for rr, row in evs]
+        return xsum([k_ * r_ for k_, r_ in zip(ks, rx)]) / xsum(ks)
     for i, P in enumerate(Ps):
         pi = prev_fy(i)
         for s in P['scope'][1:]:
@@ -1098,7 +1219,7 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             blk = dict(rows={}, a=s0)
             pb = FXB.get((pi, s)) if pi is not None else None
             acq_in = D_(co[s]['acq']) and D_(co[s]['acq']) >= D_(P['fy_start'])
-            div_rows = [(rr, row) for rr, row in SR('SDV') if _ival(row[0]) == i + 1 and _s(row[1]) == s and not _s(row[7])]
+            div_rows = [(rr, row) for rr, row in SR('SDV') if _ival(row[0]) == i + 1 and _s(row[1]) == s and common_div(row)]
             div_x = xsum([ref(names['SDV'], rr, 4) for rr, _ in div_rows]) if div_rows else None
             for a, t, v, kind, rate, x in T['rows']:
                 w.put(r, 1, a)
@@ -1146,13 +1267,21 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                         # 첫 기간 재구성 기초: 기능통화 = 기준일 잔액(이익잉여금은 배당 가산 전), 표시통화 = 취득일 자본 x 취득일 환율
                         # + 자본환율 이력 행 + 남는 변동 x 개시환율(환율 시트 개시환율 칸, 이력이 없으면 평균환율 가정)
                         G_ = C_ - (div_x / ra_ if (a == RE_ and div_x is not None and div_x.v) else X('0', 0))
+                        if a in rfx_of(i, s).get('open_less', {}):
+                            # 첫 기간 중 자본 변동 이벤트, 기초 금액 미입력: 기준일 잔액에서 당기 순자산 변동액을 되돌린다
+                            G_ = G_ + xsum([ev_k(rr_, row_) for rr_, row_ in ev_rows(s, D_(P['fy_start']), D_(P['date']), CAPITAL)])
                         hrows = [(rr, row) for rr, row in FXH.get(s, []) if _s(row[1]).replace(' ', '').startswith(('자본', '증감'))
                                  and _s(row[2]) == a]
                         sg = SIGN[t]
                         used = xsum([ref(names['SFXH'], rr, 5) * sg for rr, _ in hrows]) if hrows else X('0', 0)
                         h_rows = xsum([(ref(names['SFXH'], rr, 5) * sg * ref(names['SFXH'], rr, 6)).rnd() for rr, _ in hrows]) if hrows else X('0', 0)
                         A0 = saq_x(s, a)
-                        H_ = (A0 * rate_x(i, s, 'acq')).rnd() + h_rows + ((G_ - A0 - used) * rate_x(i, s, 'ro')).rnd()
+                        if a in rfx_of(i, s).get('event_rate', {}):
+                            # 첫 기간 전 자본 변동 이벤트(이력 행 없음): 이벤트일 환율로 잰 원화
+                            eq_ = ev_rows(s, None, D_(P['fy_start']) - _dt.timedelta(days=1), CAPITAL)
+                            H_ = (A0 * rate_x(i, s, 'acq')).rnd() + h_rows - xsum([(ev_k(rr_, row_) * ref(names['SEV'], rr_, 9)).rnd() for rr_, row_ in eq_])
+                        else:
+                            H_ = (A0 * rate_x(i, s, 'acq')).rnd() + h_rows + ((G_ - A0 - used) * rate_x(i, s, 'ro')).rnd()
                     xx = None
                     if G_ is not None and ra_ is not None and G_.v == G_.v and H_.v == H_.v:
                         fput(w, r, 7, G_, G_.v, '미완 working: 해외 환산', num=True, fill=F_CALC)
@@ -1163,7 +1292,8 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                             Ix = ref(FXt, r, 9, FXt)
                             body = Hx + Ix + ((C_ - Gx - Ix / ra_) * ra_).rnd()
                         else:
-                            body = Hx + ((C_ - Gx) * ra_).rnd()
+                            rw_ = cap_rate_x(i, s) if '이벤트일' in kind else None
+                            body = Hx + ((C_ - Gx) * (rw_ if rw_ is not None else ra_)).rnd()
                         xx = X(f'IF({C_.f}=0,0,{body.f})', 0 if not v else body.v)
                     cat = '첫 기간 개시: 해외 자본 역사적 환산' if pi is None and not acq_in else '미완 working: 해외 자본 역사적 환산'
                     fput(w, r, 6, xx, x, cat, num=True, fill=F_CALC)
@@ -1175,8 +1305,8 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             blk['b'] = r - 1
             FXB[(i, s)] = blk
             w.put(r, 1, '대차차이')
-            w.put(r, 3, f'=SUM(C{s0}:C{r - 1})', num=True, fill=F_CHK, exp=0)
-            w.put(r, 6, f'=SUM(F{s0}:F{r - 1})', num=True, fill=F_CHK, exp=0)
+            w.put(r, 3, '=' + _sum('C', s0, r - 1), num=True, fill=F_CHK, exp=0)
+            w.put(r, 6, '=' + _sum('F', s0, r - 1), num=True, fill=F_CHK, exp=0)
             _rule(w.ws, r, 1, 6)
             r += 2
     fx_end = r
@@ -1236,6 +1366,54 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
     ACQ = {}            # 회사 -> dict(nav_fc 셀 행, cons 행, nci 행)
     PP_ROWS = {(_s(row[0]), _s(row[1])): rr for rr, row in SR('SPPA')}
     ppa_src = lambda s, item, col: ref(names['SPPA'], PP_ROWS[(s, item)], col) if (s, item) in PP_ROWS else None
+
+    def ppa_tax(s, item):
+        """PPA 시트 세율 칸(0 은 세효과 없음). 공란이면 회사 세율."""
+        rr = PP_ROWS.get((s, item))
+        return ref(names['SPPA'], rr, 9) if rr is not None and filled('SPPA', rr, 9) else co_tax(s)
+    has_car = lambda s: any(k_.startswith(f'subs|{s}|') for k_ in CSTR)
+
+    def tax_row(s, no, col, lo=0):
+        """기간별세율 시트에서 기준일 번호 lo~no 중 마지막으로 채운 칸. 없으면 None."""
+        rows_ = sorted((_ival(row[1]), rr) for rr, row in SR('STAX') if _s(row[0]) == s and filled('STAX', rr, col) and lo <= (_ival(row[1]) or 0) <= no)
+        return ref(names['STAX'], rows_[-1][1], col) if rows_ else None
+
+    def ppa_rate(i, s, item, after=False, opening=False):
+        """PPA 이연법인세 세율. 기간 중 상각에는 전기까지의 세율, after 는 그 기간 재측정 뒤 세율, opening 은 첫 기간 전 재측정 뒤 세율."""
+        acq_in = D_(co[s]['acq']) >= D_(Ps[i]['fy_start'])
+        no = 0 if opening else i + 1 if after else i
+        x = None if (acq_in and not after) else tax_row(s, no, 3, 1 if (has_car(s) and not after) else 0)
+        if x is None and has_car(s):
+            j = next((n for n, y in enumerate(meta['ppa'].get(s, [])) if y['item'] == item), None)
+            x = cst_x(f'subs|{s}|led|ptx|{j}')
+        return x if x is not None else ppa_tax(s, item)
+
+    def ppa_rest_tax(i, s, upto, rate):
+        """upto 전날까지 상각·실현을 뺀 남은 공정가치 차액 x rate(항목) 합계(기능통화)."""
+        out = []
+        for k, y in enumerate(meta['ppa'].get(s, [])):
+            fv, tx = ppa_src(s, y['item'], 4), rate(y['item'])
+            if fv is None or tx is None or cox(s, 8) is None:
+                return None
+            left = X('1', 1)
+            if y['amort'] and y['life']:
+                life, e_ = ppa_src(s, y['item'], 6), upto - _dt.timedelta(days=1)
+                left = left - X(f'MIN({life.f},{_am_x(cox(s, 8).f, _date_f(e_), half_x.f)})', min(y['life'], _am_v(D_(co[s]['acq']), e_, half))) / life
+            q_ = rl_x(i, s, k, y['item'], upto)
+            out.append(fv * (left - q_ if q_ is not None else left) * tx)
+        return xsum(out)
+
+    def ppa_retax_x(i, s, opening=False):
+        """PPA 이연법인세 세율 변동 재측정(이연법인세부채 감소 +)."""
+        upto = D_(Ps[i]['fy_start']) if opening else D_(Ps[i]['date']) + _dt.timedelta(days=1)
+        a = ppa_rest_tax(i, s, upto, (lambda it: ppa_tax(s, it)) if opening else (lambda it: ppa_rate(i, s, it)))
+        b = ppa_rest_tax(i, s, upto, lambda it: ppa_rate(i, s, it, after=not opening, opening=opening))
+        if a is None or b is None:
+            return None
+        if co[s].get('foreign'):
+            rx = rate_x(i, s, 'ro' if opening else 'ra')
+            return None if rx is None else -((b - a) * rx).rnd()
+        return a.rnd() - b.rnd()
     for i, P in enumerate(Ps):
         for s in P['scope'][1:]:
             info = P['info'][s].get('acq')
@@ -1268,8 +1446,7 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             if fv_x is not None:
                 parts = []
                 for it in meta['ppa'].get(s, []):
-                    tcol = ppa_src(s, it['item'], 9)
-                    tr_ = tcol if (tcol is not None and tcol.v == tcol.v and tcol.v) else cox(s, 5)
+                    tr_ = ppa_tax(s, it['item'])
                     parts.append(ppa_src(s, it['item'], 4) * tr_ if tr_ is not None else None)
                 tx_x = None if any(p is None for p in parts) else -xsum(parts)
             if recon and tx_x is None:
@@ -1326,11 +1503,61 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
     w.put(r, 1, 'PPA 상각 스케줄', bold=True)
     r += 1
     hd = ['종속기업', '항목', '기준일', '공정가치 차액(기능통화)', '내용연수(월)', '상각 시작일', '상각 종료일', '기초 누적 개월',
-          '당기 개월', '상각액(기능통화)', '적용 환율', '상각액(표시통화)', '세율', '세효과(표시통화)']
+          '당기 개월', '상각액(기능통화)', '적용 환율', '상각액(표시통화)', '세율', '세효과(표시통화)',
+          '세효과 대상 잔액(상각 전)', '세효과 대상 잔액(상각 후)']
     for j, h in enumerate(hd, 1):
         w.put(r, j, h, hdr=True)
     r += 1
     SCHED = {}          # (기간, 회사, 항목) -> 행
+    PREAL = {}
+    for rr, row in SR('SPPR'):
+        if hasattr(row[2], 'year'):
+            PREAL.setdefault((_s(row[0]), _s(row[1])), []).append((_dd(row[2]), rr))
+    for v_ in PREAL.values():
+        v_.sort()
+    real_q = lambda rr: ref(names['SPPR'], rr, 4) if filled('SPPR', rr, 4) else X('1', 1)     # 실현 비율 공란 = 전액
+
+    def rl_x(i, s, k, item, upto):
+        """upto 전까지 실현 비율 누계: 전기 이월 상태 + 입력 행."""
+        base = cst_x(f'subs|{s}|led|rl|{k}')
+        lo = D_(Ps[0]['fy_start']) if any(k_.startswith(f'subs|{s}|') for k_ in CSTR) else None
+        qs = [real_q(rr) for d_, rr in PREAL.get((s, item), []) if d_ < upto and (lo is None or d_ >= lo)]
+        return xsum(([base] if base is not None else []) + qs) if (base is not None or qs) else None
+
+    def dtl_rest_x(i, s):
+        """기초 세효과 대상 잔액 = 항목별 남은 공정가치 차액(기초 누적 상각·실현 차감) x 세율 합계."""
+        F0 = D_(Ps[i]['fy_start'])
+        out = []
+        for k, y in enumerate(meta['ppa'].get(s, [])):
+            fv, tx = ppa_src(s, y['item'], 4), ppa_rate(i, s, y['item'])
+            if fv is None or tx is None:
+                return None
+            if y['amort'] and y['life'] and cox(s, 8) is not None and D_(co[s]['acq']) < F0:
+                life = ppa_src(s, y['item'], 6)
+                F1 = F0 - _dt.timedelta(days=1)
+                cm = X(f'MIN({life.f},{_am_x(cox(s, 8).f, _date_f(F1), half_x.f)})', min(y['life'], _am_v(D_(co[s]['acq']), F1, half)))
+                fv = fv * (X('1', 1) - cm / life)
+            q_ = rl_x(i, s, k, y['item'], F0)
+            out.append((fv * (X('1', 1) - q_) if q_ is not None else fv) * tx)
+        return xsum(out)
+    DTLB = {}           # (기간, 회사) -> 세효과 대상 잔액(직전 항목까지 반영) 셀
+
+    def dtl_step(r_, i, s, c_pre, c_post, dec):
+        """국내 종속기업 세효과 = ROUND(반영 전 잔액) - ROUND(반영 후 잔액). 첫 항목의 반영 전 잔액은 이월 자료가 있으면 전기말 장부."""
+        pre, rest = DTLB.get((i, s)), None
+        if pre is None:
+            rest = dtl_rest_x(i, s)
+            if rest is None:
+                return None
+            bk = cst_x(f'subs|{s}|led|dtl_book') if prev_fy(i) is None else None
+            pre = -bk if bk is not None else rest
+        w.put(r_, c_pre, '=' + pre.f, num=True, fill=F_CALC, val=pre.v)
+        a0 = ref(PPAt, r_, c_pre, PPAt)
+        post = (rest if rest is not None else a0) - dec
+        w.put(r_, c_post, '=' + post.f, num=True, fill=F_CALC, val=post.v)
+        a1 = ref(PPAt, r_, c_post, PPAt)
+        DTLB[(i, s)] = a1
+        return a0.rnd() - a1.rnd()
     for i, P in enumerate(Ps):
         F0 = D_(P['fy_start'])
         for s in meta['subs']:
@@ -1343,7 +1570,7 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                 es_ = [e for e in P['entries'] if e['blk'] == s and e['kind'] == 'PPA상각' and e['sec'] == '당기'
                        and f'PPA {it["item"]} ' in e['memo']]
                 x_eng = sum(e['amt'] for e in es_ if e['acct'] == it['exp'])
-                t_eng = sum(e['amt'] for e in es_ if e['acct'] == A['DTL'])
+                t_eng = sum(e['amt'] for e in es_ if e['acct'] == A['DTL'] and '재측정' not in e['memo'])
                 if not x_eng:
                     continue
                 w.put(r, 1, c['name'])
@@ -1365,13 +1592,13 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                 else:
                     w.put(r, 7, f'={_date_f(en_d)}', date=True)
                 hf = half_x.f
-                cum = min(it['life'], months_between(acq_d, F0 - _dt.timedelta(days=1), half))
+                cum = min(it['life'], _am_v(acq_d, F0 - _dt.timedelta(days=1), half))
                 if acq_ref is not None:
-                    w.put(r, 8, f'=MIN(E{r},{_mb_x(acq_ref.f, _date_f(F0 - _dt.timedelta(days=1)), hf)})', num=True, val=cum)
+                    w.put(r, 8, f'=MIN(E{r},{_am_x(acq_ref.f, _date_f(F0 - _dt.timedelta(days=1)), hf)})', num=True, val=cum)
                 else:
                     w.put(r, 8, cum, num=True, cat='미완 working: PPA 상각')
-                mon = max(0, min(months_between(st_d, en_d, half), it['life'] - cum))
-                w.put(r, 9, f'=MAX(0,MIN({_mb_x(f"F{r}", f"G{r}", hf)},E{r}-H{r}))', num=True, val=mon)
+                mon = max(0, min(_am_v(st_d, en_d, half), it['life'] - cum))
+                w.put(r, 9, f'=MAX(0,MIN({_am_x(f"F{r}", f"G{r}", hf)},E{r}-H{r}))', num=True, val=mon)
                 a_fc = it['fvd'] * mon / it['life']
                 w.put(r, 10, f'=D{r}*I{r}/E{r}', num=True, val=a_fc)
                 if c['foreign']:
@@ -1382,16 +1609,200 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                     w.put(r, 11, '=1', rate=True, val=1)
                     ra_v = 1
                 fput(w, r, 12, X(f'ROUND(J{r}*K{r},0)', r0(a_fc * ra_v)), x_eng, '미완 working: PPA 상각', num=True, fill=F_CALC)
-                tcol = ppa_src(s, it['item'], 9)
-                tr_ = tcol if (tcol is not None and tcol.v == tcol.v and tcol.v) else cox(s, 5)
+                tr_ = ppa_rate(i, s, it['item'])
                 if tr_ is not None:
-                    w.put(r, 13, '=' + tr_.f, pct=True, val=it['tax'])
+                    w.put(r, 13, '=' + tr_.f, pct=True, val=tr_.v)
                 else:
                     w.put(r, 13, it['tax'], pct=True, cat='미완 working: PPA 상각')
-                fput(w, r, 14, X(f'ROUND(J{r}*M{r}*K{r},0)', r0(a_fc * it['tax'] * ra_v)), t_eng, '미완 working: PPA 이연법인세',
+                tv_ = tr_.v if tr_ is not None else it['tax']
+                if c['foreign']:
+                    tfx = X(f'ROUND(J{r}*M{r}*K{r},0)', r0(a_fc * tv_ * ra_v))
+                else:
+                    tfx = dtl_step(r, i, s, 15, 16, X(f'J{r}*M{r}', a_fc * tv_))
+                fput(w, r, 14, tfx, t_eng, '미완 working: PPA 이연법인세',
                      num=True, fill=F_CALC)
                 SCHED[(i, s, it['item'])] = r
                 r += 1
+    # 비상각 항목 실현(처분·판매): 실현액 = 차액 x 비율 누계 차이, 세효과는 같은 잔액식
+    RSCH = {}           # (기간, 회사, 항목, 실현일) -> 행
+    reals = []
+    for i, P in enumerate(Ps):
+        F0 = D_(P['fy_start'])
+        for s in P['scope'][1:]:
+            acq_d, disp_d = D_(co[s]['acq']), D_(co[s].get('disp'))
+            en_d = disp_d if (disp_d and F0 <= disp_d <= D_(P['date'])) else D_(P['date'])
+            for k, it in enumerate(meta['ppa'].get(s, [])):
+                reals += [(i, P, s, k, it, d_, rr) for d_, rr in PREAL.get((s, it['item']), []) if max(F0, acq_d) <= d_ <= en_d]
+    if reals:
+        r += 1
+        w.put(r, 1, 'PPA 실현(처분·판매)', bold=True)
+        r += 1
+        for j, h in enumerate(['종속기업', '항목', '기준일', '공정가치 차액(기능통화)', '실현일', '실현 비율', '직전 실현 비율 누계', '적용 환율',
+                               '실현액(표시통화)', '세율', '세효과 대상 잔액(실현 전)', '세효과 대상 잔액(실현 후)', '세효과(표시통화)'], 1):
+            w.put(r, j, h, hdr=True)
+        r += 1
+        for i, P, s, k, it, d_, rr in reals:
+            c = co[s]
+            cc = lambda j: ref(PPAt, r, j, PPAt)
+            w.put(r, 1, c['name'])
+            w.put(r, 2, it['item'])
+            w.put(r, 3, P['label'])
+            fv, tx, q_ = ppa_src(s, it['item'], 4), ppa_rate(i, s, it['item']), rl_x(i, s, k, it['item'], d_) or X('0', 0)
+            w.put(r, 4, '=' + fv.f, num=True, fill=F_CALC, val=fv.v)
+            w.put(r, 5, '=' + ref(names['SPPR'], rr, 3).f, date=True)
+            w.put(r, 6, '=' + real_q(rr).f, pct=True, val=real_q(rr).v)
+            w.put(r, 7, '=' + q_.f, pct=True, val=q_.v)
+            rx = rate_x(i, s, 'ra') if c.get('foreign') else X('1', 1)
+            w.put(r, 8, '=' + rx.f, rate=True, val=rx.v)
+            w.put(r, 10, '=' + tx.f, pct=True, val=tx.v)
+            if c.get('foreign'):
+                xx, tt = (cc(4) * cc(6) * cc(8)).rnd(), (cc(4) * cc(10) * cc(6) * cc(8)).rnd()
+            else:
+                xx = (cc(4) * (cc(7) + cc(6))).rnd() - (cc(4) * cc(7)).rnd()
+                tt = dtl_step(r, i, s, 11, 12, cc(4) * cc(6) * cc(10))
+            w.put(r, 9, '=' + xx.f, num=True, fill=F_CALC, val=xx.v)
+            w.put(r, 13, '=' + tt.f, num=True, fill=F_CALC, val=tt.v)
+            RSCH[(i, s, it['item'], d_)] = r
+            r += 1
+
+    def rv_accts(i, s):
+        """재구성 누적 변동 대상 계정(이익잉여금·OCI누계, 해외는 환산차이 계정 제외)."""
+        aq = list(dict.fromkeys(q_ for _, q_ in AQ_ROWS.get(s, [])))
+        return [a_ for a_ in eq_accts if acc[a_]['type'] in ('자본-이익잉여금', '자본-OCI누계') and ((s, a_, i) in BAL or a_ == RE_ or a_ in aq)
+                and not (co[s].get('foreign') and a_ == CTA_)]
+
+    def fxh_rows(s, a, upto=None, after=None):
+        """자본 환율 이력 자본 증감 행 중 계정 a, 일자(연도 말) 범위 안. (기능통화 부호 합, 원화 부호 합)."""
+        rs = [(rr, row) for rr, row in FXH.get(s, []) if _s(row[1]).replace(' ', '').startswith(('자본', '증감')) and _s(row[2]) == a
+              and (upto is None or (_hist_d(row[3]) or upto) <= upto) and (after is None or (_hist_d(row[3]) or after) > after)]
+        sg = SIGN[acc[a]['type']]
+        if not rs:
+            return X('0', 0), X('0', 0)
+        return (xsum([ref(names['SFXH'], rr, 5) * sg for rr, _ in rs]),
+                xsum([(ref(names['SFXH'], rr, 5) * sg * ref(names['SFXH'], rr, 6)).rnd() for rr, _ in rs]))
+
+    def fxh_w(i, s, d):
+        rv = rv_accts(i, s)
+        num = xsum([fxh_rows(s, a_, upto=d)[0] for a_ in rv] or [X('0', 0)])
+        den = xsum([eq_open_x(i, s, a_) - saq_x(s, a_) for a_ in rv] or [X('0', 0)])
+        return num / den
+
+    def fx_seg(i, s):
+        """해외 첫 기간 전 지분변동 구간 원화 재료: 이벤트마다 기능통화 순자산(자본 변동 전), 이벤트일 환율, 환산차이 누계.
+        이력 나눔(split 이력)이면 계정별 이벤트 전 원화를 이력 행으로, 아니면 원화 누적 변동 x 손익 비율."""
+        sg_ = segs(i, s)
+        fb = FXB.get((i, s))
+        evr = rfx_of(i, s).get('events') or []
+        if not sg_ or fb is None or rate_x(i, s, 'acq') is None:
+            return None
+        aq = list(dict.fromkeys(q_ for _, q_ in AQ_ROWS.get(s, [])))
+        rv = rv_accts(i, s)
+        if any(a_ not in fb['rows'] for a_ in rv):
+            return None
+        chg_k = {a_: ref(FXt, fb['rows'][a_], 8) - (saq_x(s, a_) * rate_x(i, s, 'acq')).rnd() for a_ in rv}
+        hist_split = bool(evr) and evr[0].get('split') == '이력'
+        h0 = xsum([(saq_x(s, a_) * rate_x(i, s, 'acq')).rnd() for a_ in aq] or [X('0', 0)])
+        na0 = -xsum([saq_x(s, a_) for a_ in aq] or [X('0', 0)])
+        dfc = -xsum([eq_open_x(i, s, a_) - saq_x(s, a_) for a_ in rv] or [X('0', 0)])
+        out, cum_fc, cum_kk, prev_d = [], X('0', 0), X('0', 0), None
+        for j, g in enumerate(sg_):
+            if g['ev'] is None:
+                out.append(dict(cta=cta_open_x(i, s), seg={a_: (fxh_rows(s, a_, after=prev_d)[1] if hist_split else None) for a_ in rv}))
+                break
+            rr, row = g['ev']
+            d_ = _dd(row[1])
+            Re = ref(names['SEV'], rr, 9)
+            nafc = na0 + g['w1'] * dfc + cum_fc
+            if hist_split:
+                cum_a = {a_: fxh_rows(s, a_, upto=d_)[1] for a_ in rv}
+                seg = {a_: fxh_rows(s, a_, upto=d_, after=prev_d)[1] for a_ in rv}
+            else:
+                cum_a = {a_: g['w1'] * chg_k[a_] for a_ in rv}
+                seg = {a_: None for a_ in rv}
+            h_e = h0 + xsum(list(cum_a.values()) or [X('0', 0)]) + cum_kk
+            cta_e = -(nafc * Re) - h_e
+            kk = (ev_k(rr, row) * Re).rnd()
+            out.append(dict(Re=Re, nafc=nafc, cta=cta_e, cum_a=cum_a, seg=seg, kk=kk))
+            cum_fc = cum_fc + ev_k(rr, row)
+            cum_kk = cum_kk - kk
+            prev_d = d_
+        return dict(sg=sg_, out=out, chg_k=chg_k)
+
+    def segs(i, s):
+        """첫 기간 전 지분변동이 있는 국내 종속기업의 재구성 구간: 시작·종료일, 손익 비율 누계(전, 후), 그 구간 지분율, 구간 끝 이벤트 행."""
+        F0, acq_d = D_(Ps[i]['fy_start']), D_(co[s]['acq'])
+        one = _dt.timedelta(days=1)
+        evs = ev_rows(s, None, F0 - one, CAPITAL + ('BUY', 'SELL'))
+        if not evs or cox(s, 8) is None:
+            return []
+        sv, af, N = names['SEV'], cox(s, 8).f, max((F0 - acq_d).days, 1)
+        W_ = [X('0', 0)]
+        evr = rfx_of(i, s).get('events') or []
+        for q_, (rr, row) in enumerate(evs):
+            if filled('SEV', rr, 10):
+                x = ref(sv, rr, 10)
+            elif co[s].get('foreign') and q_ < len(evr) and evr[q_].get('w_src') == '자본 환율 이력':
+                x = fxh_w(i, s, _dd(row[1]))       # 자본 환율 이력의 이벤트 전 기능통화 증감 / 누적 변동
+            else:
+                x = X(f'MAX(0,{ref(sv, rr, 2).f}-{af})/{N}', max(0, (_dd(row[1]) - acq_d).days) / N)
+            W_.append(x if x.v >= W_[-1].v else W_[-1])
+        W_.append(X('1', 1))
+        out, st = [], (acq_d, af)
+        for j in range(len(evs) + 1):
+            last = j == len(evs)
+            d_ = None if last else _dd(evs[j][1][1])
+            df = None if last else ref(sv, evs[j][0], 2).f
+            out.append(dict(st=st, en=(F0 - one, _date_f(F0 - one)) if last else (d_ - one, f'{df}-1'), w0=W_[j], w1=W_[j + 1],
+                            p=ref(sv, evs[-1][0], 5) if last else ref(sv, evs[j][0], 4), ev=None if last else evs[j]))
+            st = (d_, df)
+        return out
+    RSEG = {}           # (기간, 회사) -> [(구간 번호, 항목, 행)]
+    rsg = [(i, P, s) for i, P in enumerate(Ps) for s in P['scope'][1:] if prev_fy(i) is None and not co[s].get('foreign')
+           and any(it['amort'] and it['life'] for it in meta['ppa'].get(s, []))
+           and any(e['blk'] == s and e['sec'] == '개시' and e['kind'] == '지분변동' and e['memo'].startswith('개시(재구성)') for e in P['entries'])]
+    if rsg:
+        r += 1
+        w.put(r, 1, 'PPA 상각 재구성(첫 기간 전, 지분변동 구간별)', bold=True)
+        r += 1
+        for j, h in enumerate(['종속기업', '항목', '기준일', '공정가치 차액(기능통화)', '내용연수(월)', '구간 시작일', '구간 종료일', '직전 누적 개월',
+                               '구간 개월', '상각액', '세율', '세효과 대상 잔액(상각 전)', '세효과 대상 잔액(상각 후)', '세효과'], 1):
+            w.put(r, j, h, hdr=True)
+        r += 1
+        for i, P, s in rsg:
+            its = meta['ppa'].get(s, [])
+            parts = [ppa_src(s, y['item'], 4) * ppa_tax(s, y['item']) if ppa_src(s, y['item'], 4) is not None else None for y in its]
+            if any(x_ is None for x_ in parts):
+                continue
+            rest, cumr, cumv = xsum(parts), {}, {}
+            for j, g in enumerate(segs(i, s)):
+                for it in its:
+                    if not it['amort'] or not it['life']:
+                        continue
+                    k_ = it['item']
+                    mon = max(0, min(_am_v(g['st'][0], g['en'][0], half), it['life'] - cumv.get(k_, 0)))
+                    if not mon:
+                        continue
+                    cc = lambda j_: ref(PPAt, r, j_, PPAt)
+                    w.put(r, 1, co[s]['name'])
+                    w.put(r, 2, k_)
+                    w.put(r, 3, f'개시 {P["label"]}')
+                    w.put(r, 4, '=' + ppa_src(s, k_, 4).f, num=True, fill=F_CALC, val=it['fvd'])
+                    w.put(r, 5, '=' + ppa_src(s, k_, 6).f, num=True, fill=F_CALC, val=it['life'])
+                    w.put(r, 6, '=' + g['st'][1], date=True)
+                    w.put(r, 7, '=' + g['en'][1], date=True)
+                    w.put(r, 8, f'=H{cumr[k_]}+I{cumr[k_]}' if k_ in cumr else '=0', num=True, val=cumv.get(k_, 0))
+                    w.put(r, 9, f'=MAX(0,MIN({_am_x(f"F{r}", f"G{r}", half_x.f)},E{r}-H{r}))', num=True, val=mon)
+                    w.put(r, 10, f'=ROUND(D{r}*I{r}/E{r},0)', num=True, fill=F_CALC, val=r0(it['fvd'] * mon / it['life']))
+                    w.put(r, 11, '=' + ppa_tax(s, k_).f, pct=True, val=ppa_tax(s, k_).v)
+                    w.put(r, 12, '=' + rest.f, num=True, fill=F_CALC, val=rest.v)
+                    post = cc(12) - cc(4) * cc(9) / cc(5) * cc(11)
+                    w.put(r, 13, '=' + post.f, num=True, fill=F_CALC, val=post.v)
+                    rest = cc(13)
+                    tt = cc(12).rnd() - rest.rnd()
+                    w.put(r, 14, '=' + tt.f, num=True, fill=F_CALC, val=tt.v)
+                    cumr[k_], cumv[k_] = r, cumv.get(k_, 0) + mon
+                    RSEG.setdefault((i, s), []).append((j, k_, r))
+                    r += 1
     # 영업권 상각 스케줄(일반기업회계기준): 영업권(기능통화) = 취득일 영업권 / 취득일 환율, 내용연수 = 회사 시트(년) x 12
     GSCHED = {}
     gsplit = {}
@@ -1401,7 +1812,7 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
         for s in P['scope'][1:]:
             g = P['info'][s].get('gw')
             es_ = [e for e in P['entries'] if e['blk'] == s and e['kind'] == '영업권상각' and e['sec'] == '당기' and e['acct'] != A['GW']
-                   and re.search(r'영업권 상각 \d+개월$', e['memo'])]
+                   and re.search(r'영업권 상각 [\d.]+개월$', e['memo'])]
             if g and g.get('life_m') and es_ and s in ACQ:
                 grows.append((i, P, s, g, sum(e['amt'] for e in es_)))
     if grows:
@@ -1457,14 +1868,14 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                 w.put(r, 5, st_d, date=True)
             w.put(r, 6, f'={en_f}', date=True)
             hf = half_x.f
-            cum = min(g['life_m'], months_between(a_start, F0 - _dt.timedelta(days=1), half)) if F0 > acq_d else 0
+            cum = min(g['life_m'], _am_v(a_start, F0 - _dt.timedelta(days=1), half)) if F0 > acq_d else 0
             if astart_f:
-                w.put(r, 7, f'=IF({_date_f(F0)}>{acq_ref.f},MIN(D{r},{_mb_x(astart_f, _date_f(F0 - _dt.timedelta(days=1)), hf)}),0)',
+                w.put(r, 7, f'=IF({_date_f(F0)}>{acq_ref.f},MIN(D{r},{_am_x(astart_f, _date_f(F0 - _dt.timedelta(days=1)), hf)}),0)',
                       num=True, val=cum)
             else:
                 w.put(r, 7, cum, num=True, cat='미완 working: 영업권 상각 개월')
-            mon = max(0, min(months_between(st_d, en_d, half), g['life_m'] - cum))
-            w.put(r, 8, f'=MAX(0,MIN({_mb_x(f"E{r}", f"F{r}", hf)},D{r}-G{r}))', num=True, val=mon)
+            mon = max(0, min(_am_v(st_d, en_d, half), g['life_m'] - cum))
+            w.put(r, 8, f'=MAX(0,MIN({_am_x(f"E{r}", f"F{r}", hf)},D{r}-G{r}))', num=True, val=mon)
             w.put(r, 9, f'=C{r}*G{r}/D{r}', num=True, val=g['gw_fc'] * cum / g['life_m'])
             w.put(r, 10, f'=C{r}*H{r}/D{r}', num=True, val=g['gw_fc'] * mon / g['life_m'])
             am, af = g['gw_fc'] * cum / g['life_m'], g['gw_fc'] * mon / g['life_m']
@@ -1480,8 +1891,8 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             if (i, s) in gsplit:
                 er_, erow_, ams = gsplit[(i, s)]
                 evd = ref(names['SEV'], er_, 2).f
-                m1 = X(f'MAX(0,MIN({_mb_x(f"E{r}", f"({evd}-1)", hf)},D{r}-G{r}))', 0)
-                m1.v = max(0, min(months_between(st_d, _dd(erow_[1]) - _dt.timedelta(days=1), half), g['life_m'] - cum))
+                m1 = X(f'MAX(0,MIN({_am_x(f"E{r}", f"({evd}-1)", hf)},D{r}-G{r}))', 0)
+                m1.v = max(0, min(_am_v(st_d, _dd(erow_[1]) - _dt.timedelta(days=1), half), g['life_m'] - cum))
                 w.put(r, 13, '=' + m1.f, num=True, val=m1.v)
                 a1v = (g['gw_fc'] - am) * m1.v / (g['life_m'] - cum)
                 if pro_:
@@ -1494,8 +1905,8 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                     w.put(r, 14, f'=(C{r}-I{r})*M{r}/(D{r}-G{r})', num=True, val=a1v)
                     fput(w, r, 15, X(f'ROUND(I{r}+N{r},0)-ROUND(I{r},0)', r0(am + a1v) - r0(am)), ams[0], '미완 working: 영업권 상각',
                          num=True, fill=F_CALC)
-                m2v = max(0, min(months_between(_dd(erow_[1]), en_d, half), g['life_m'] - cum - m1.v))
-                w.put(r, 16, f'=MAX(0,MIN({_mb_x(evd, f"F{r}", hf)},D{r}-G{r}-M{r}))', num=True, val=m2v)
+                m2v = max(0, min(_am_v(_dd(erow_[1]), en_d, half), g['life_m'] - cum - m1.v))
+                w.put(r, 16, f'=MAX(0,MIN({_am_x(evd, f"F{r}", hf)},D{r}-G{r}-M{r}))', num=True, val=m2v)
                 if pro_:
                     b1 = am + kv * a1v
                     a2v = (g['gw_fc'] - b1) * m2v / (g['life_m'] - cum - m1.v) if g['life_m'] - cum - m1.v else 0
@@ -1539,8 +1950,8 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                 ast = f'DATE(YEAR({acq_f})-IF(MONTH({acq_f})<{sm},1,0),{sm},1)' if g.get('basis') == '연할' else acq_f
                 dd = D_(co[s].get('disp'))
                 en_f = cox(s, 11).f if (dd and D_(P['fy_start']) <= dd <= D_(P['date']) and cox(s, 11) is not None) else _date_f(D_(P['date']))
-                d_x = X(f'MIN({c_x.f},{_mb_x(ast, en_f, half_x.f)})', g.get('cum_m', 0))
-                mv = min(g['life_m'], months_between(_dt.date.fromisoformat(co[s]['acq']) if g.get('basis') != '연할' else
+                d_x = X(f'MIN({c_x.f},{_am_x(ast, en_f, half_x.f)})', g.get('cum_m', 0))
+                mv = min(g['life_m'], _am_v(_dt.date.fromisoformat(co[s]['acq']) if g.get('basis') != '연할' else
                          _dt.date(D_(co[s]['acq']).year - (1 if D_(co[s]['acq']).month < sm else 0), sm, 1),
                          dd if (dd and D_(P['fy_start']) <= dd <= D_(P['date'])) else D_(P['date']), half))
                 d_x = X(d_x.f, mv)
@@ -1675,8 +2086,7 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             inf = P['info'][s]
             if 'ni_adj' in inf:
                 fput(w, r, 13, pl_ni_cell[(i, s)], inf['ni'], '미완 working: 비지배 순이익 근거', num=True, fill=F_CALC)
-                xa = aj_sumifs(i, dict(R=s))
-                xa = X(f'SUMIFS({rng("J", i)},{rng("R", i)},"{s}")', -xa.v)
+                xa = -aj_cells(i, dict(R=s))
                 # 중간 지배기업: 하위 종속기업에서 받은 배당은 연결 안 내부 이익이라 비지배 배분 순이익에서 뺀다
                 drx = [ref(names['SDV'], rr, 5) for rr, row in SR('SDV') if _ival(row[0]) == i + 1 and _s(row[2]) == s
                        and _s(row[1]) in P['scope'] and _s(row[1]) != meta['parent']]
@@ -1687,7 +2097,7 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                 ne = neff_x(s, i)
                 nx = ((ne if ne is not None else ref(NCIt, r, 2, NCIt)) * ref(NCIt, r, 15, NCIt)).rnd()
                 x_eng = sum(e['amt'] for e in P['entries'] if e['blk'] == s and e['kind'] == '비지배지분' and e['acct'] == RE_
-                            and '당기순이익 중 비지배 몫' in e['memo'])
+                            and e['sec'] != '개시' and '당기순이익 중 비지배 몫' in e['memo'])
                 fput(w, r, 16, nx, x_eng, '미완 working: 비지배 순이익 근거', num=True, fill=F_CALC)
             NCIB[(i, s)] = r
             r += 1
@@ -1718,26 +2128,75 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
         F0, d1 = D_(P['fy_start']), D_(P['date'])
         dd = _dd(row[1])
         L = _fnum(row[6])
-        if not L or row[12] not in (None, ''):
-            return None
+        trd = _dd(row[18]) if len(row) > 19 and hasattr(row[18], 'year') and row[19] not in (None, '') and not L else None
+        if trd is not None:
+            L = _fnum(row[19])          # M21 대체 행: 대체일부터 대체 후 내용연수(20번째 칸)
+        ext = _dd(row[12]) if len(row) > 12 and hasattr(row[12], 'year') else None      # 연결실체 밖 처분일
         buyer = _s(row[3])
-        t = cox(buyer, 5)
+        t = co_tax(buyer)
         if t is None:
             return None
         G = (ref(sv, rr, 5) - ref(sv, rr, 6)).rnd()
-        Lx = ref(sv, rr, 7)
-        dx = ref(sv, rr, 2).f
+        z = X('0', 0)
+        if not L:
+            # 비상각 자산: 외부 처분 전 0, 처분 후 전액 실현
+            gone = lambda d_: z if ext is None else G * X(f'IF({ref(sv, rr, 13).f}<={_date_f(d_)},1,0)', 1 if ext <= d_ else 0)
+            new = dd >= F0
+            x_o, x_k = z if new else gone(F0 - _dt.timedelta(days=1)), gone(d1)
+            return dict(G=G, x_o=x_o, x_k=x_k, x_m=x_k, t=t, new=new, u_o=z if new else G - x_o, u_k=G - x_k)
+        Lx = ref(sv, rr, 20 if trd is not None else 7)
         hf = half_x.f
         new = dd >= F0
         F1 = F0 - _dt.timedelta(days=1)
-        co_v = 0 if new else min(months_between(dd, F1, half), int(L))
+        # 상각 개시일(14번째 칸, 공란 = 거래일): 개월은 개시일부터. 대체 행은 대체일(19번째 칸)부터
+        ds_v = _dd(row[13]) if len(row) > 13 and hasattr(row[13], 'year') else dd
+        dx = ref(sv, rr, 14).f if ds_v is not dd else ref(sv, rr, 2).f
+        if trd is not None:
+            ds_v, dx = trd, ref(sv, rr, 19).f
+        if ext is not None and not new and ext < F0:
+            return dict(G=G, x_o=G, x_k=G, x_m=G, t=t, new=new, u_o=z, u_k=z)
+        co_v = 0 if new else min(months_between(ds_v, F1, half), int(L))
+        sold = ext is not None and max(dd, F0) <= ext <= d1 and co_v < int(L)
+        en_f, en_v = (ref(sv, rr, 13).f, ext) if sold else (_date_f(d1), d1)
         cum_o = X('0', 0) if new else X(f'MIN({Lx.f},{_mb_x(dx, _date_f(F1), hf)})', co_v)
-        st_f, st_v = (dx, dd) if new else (_date_f(F0), F0)
-        mon_v = max(min(months_between(st_v, d1, half), int(L) - co_v), 0)
-        cum_k = cum_o + X(f'MAX(MIN({_mb_x(st_f, _date_f(d1), hf)},{Lx.f}-{cum_o.w()}),0)', mon_v)
+        st_f, st_v = (dx, ds_v) if (new or ds_v > F0) else (_date_f(F0), F0)
+        mon_v = max(min(months_between(st_v, en_v, half), int(L) - co_v), 0)
+        cum_k = cum_o + X(f'MAX(MIN({_mb_x(st_f, en_f, hf)},{Lx.f}-{cum_o.w()}),0)', mon_v)
         x_o = (G * cum_o / Lx).rnd()
         x_k = (G * cum_k / Lx).rnd()
-        return dict(G=G, x_o=x_o, x_k=x_k, t=t, new=new, u_o=(X('0', 0) if new else G - x_o), u_k=G - x_k)
+        u_o = z if new else G - x_o
+        if sold:            # 상각 실현은 처분일까지, 남은 미실현은 처분으로 전액 실현
+            return dict(G=G, x_o=x_o, x_k=G, x_m=x_k, t=t, new=new, u_o=u_o, u_k=z)
+        out_ = dict(G=G, x_o=x_o, x_k=x_k, x_m=x_k, t=t, new=new, u_o=u_o, u_k=G - x_k, trd=trd)
+        rl_ = _fnum(row[14]) if len(row) > 14 and row[14] not in (None, '') else 0
+        cc_ = _fnum(row[15]) if len(row) > 15 and row[15] not in (None, '') else 0
+        if (rl_ and int(rl_) != int(L)) or cc_:
+            # M20 추가 조정: 연결 잔여 내용연수 추가 상각 d, 자본화 부대비용 c 와 상각 취소 xc (consol_entries._ppe_x 와 같은 식)
+            t_o = z if new else X(_mb_x(dx, _date_f(F1), hf), months_between(ds_v, F1, half))
+            t_k = t_o + X(_mb_x(st_f, _date_f(d1), hf), months_between(st_v, d1, half))
+            d_o = d_k = z
+            if rl_ and int(rl_) != int(L):
+                Rx, bv = ref(sv, rr, 15), ref(sv, rr, 6).rnd()
+                dfn = lambda tt: ((bv * X(f'MIN({tt.f},{Rx.f})', min(tt.v, rl_)) / Rx).rnd()
+                                  - (bv * X(f'MIN({tt.f},{Lx.f})', min(tt.v, L)) / Lx).rnd())
+                d_o, d_k = (z if new else dfn(t_o)), dfn(t_k)
+            c_o = c_k = xc_o = xc_k = z
+            if cc_:
+                cd_v = (_dd(row[17]) if len(row) > 17 and hasattr(row[17], 'year') else ds_v)
+                cd_f = ref(sv, rr, 18).f if cd_v is not ds_v else dx
+                cap_o, cap_k = cd_v < F0, cd_v <= d1
+                Cx = ref(sv, rr, 16).rnd()
+                tco = X(f'MIN({Lx.f},{_mb_x(cd_f, _date_f(F1), hf)})', min(months_between(cd_v, F1, half), int(L))) if cap_o else z
+                st2_f, st2_v = (_date_f(F0), F0) if cap_o else (cd_f, cd_v)
+                tck = X(f'MIN({tco.w()}+{_mb_x(st2_f, _date_f(d1), hf)},{Lx.f})',
+                        min(tco.v + months_between(st2_v, d1, half), int(L))) if cap_k else z
+                if cap_o:
+                    c_o, xc_o = Cx, (Cx * tco / Lx).rnd()
+                if cap_k:
+                    c_k, xc_k = Cx, (Cx * tck / Lx).rnd()
+            out_.update(d_o=d_o, d_k=d_k, c_o=c_o, c_k=c_k, xc_o=xc_o, xc_k=xc_k, cap_new=bool(cc_) and not cap_o and cap_k,
+                        u_ob=out_['u_o'], u_o=out_['u_o'] + d_o + c_o - xc_o, u_k=out_['u_k'] + d_k + c_k - xc_k)
+        return out_
 
     def nax_parts(s_, i):
         """기간 i 기말 연결상 순자산 구성(순자산, 공정가치 차액 순액, 상향 미실현 세후) 수식."""
@@ -1751,10 +2210,10 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             nax = xsum([(bal_x(s_, aa, i)) for aa in meta['acc_order'] if acc[aa]['type'] in ('자산', '부채') and (s_, aa, i) in BAL])
         its = meta['ppa'].get(s_, [])
         pac = sorted({x_['acct'] for x_ in its} | {x_['accum'] for x_ in its if x_['accum']}) + ([A['DTL']] if its else [])
-        fv = xsum([aj_sumifs(i, dict(O=s_, M=k_, D=a_)) for k_ in ('투자자본상계', 'PPA상각', '환산', 'PPA실현') for a_ in pac
+        fv = xsum([aj_cells(i, dict(O=s_, M=k_, D=a_)) for k_ in ('투자자본상계', 'PPA상각', '환산', 'PPA실현') for a_ in pac
                    if any(L['e']['blk'] == s_ and L['e']['kind'] == k_ and L['e']['acct'] == a_ for L in LINES[i])])
         uac = sorted({L['e']['acct'] for L in LINES[i] if L['up'] == s_ and acc.get(L['e']['acct'], {}).get('type') == '자산'})
-        up = -xsum([aj_sumifs(i, dict(U=s_, D=a_)) for a_ in uac])
+        up = -xsum([aj_cells(i, dict(U=s_, D=a_)) for a_ in uac] or [X('0', 0)])
         for no_, (q_, row_) in UPR.items():
             if _s(row_[2]) == s_ and D_(P['date']) >= _dd(row_[1]):
                 u_ = upe_x(no_, i)
@@ -1764,6 +2223,18 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                 up = up + u_['u_k'] - (u_['u_k'] * u_['t']).rnd()
         return nax, fv, up
 
+    if _AMU[0] == '반월':
+        # 개월 수가 0.5 단위: 개월 열만 소수 한 자리로 표시
+        mcol = set()
+        for row_ in sh['PPA'].iter_rows():
+            if isinstance(row_[0].value, str) and row_[0].value in ('종속기업', '관계기업'):
+                mcol = {c_.column for c_ in row_ if isinstance(c_.value, str) and c_.value.endswith('개월')}
+            elif row_[0].value is None:
+                mcol = set()
+            else:
+                for c_ in row_:
+                    if c_.column in mcol and c_.value is not None:
+                        c_.number_format = '#,##0.0'
     # ================================================================ 투자 일시적차이(외부차이) 근거: 7. 이연법인세_working 오른쪽(M열부터)
     def ro_x(i, s):
         """첫 기간 재구성 환율(환율 시트 개시환율). 국내는 1."""
@@ -1778,6 +2249,88 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             return cst_x(f'subs|{s}|cta')
         eqr = [rr for aa, rr in fb['rows'].items() if acc.get(aa, {}).get('type', '').startswith('자본')]
         return -(((-xsum([ref(FXt, rr, 7) for rr in eqr])) * ro_x(i, s)).rnd()) - xsum([ref(FXt, rr, 8) for rr in eqr])
+
+    def eq_open_x(i, s, a):
+        """첫 기간 재구성 기초 자본(기능통화 부호 금액) = 기준일 잔액 - 당기 배당(이익잉여금)."""
+        gv = [rr for rr, aa in AQ_ROWS.get(s, []) if aa == a and filled('SAQ', rr, 5)]
+        if gv:
+            x = xsum([ref(names['SAQ'], rr, 5) for rr in gv])
+            return x if SIGN[acc[a]['type']] > 0 else -x
+        b = bal_x(s, a, i)
+        if b is None:
+            b = X('0', 0)
+        if a in rfx_of(i, s).get('open_less', {}):
+            b = b + xsum([ev_k(rr_, row_) for rr_, row_ in ev_rows(s, D_(Ps[i]['fy_start']), D_(Ps[i]['date']), CAPITAL)])
+        if a == RE_:
+            rows_ = [rr for rr, row in SR('SDV') if _ival(row[0]) == i + 1 and _s(row[1]) == s and common_div(row)]
+            if rows_:
+                dv = xsum([ref(names['SDV'], rr, 4) for rr in rows_])
+                if co[s].get('foreign'):
+                    dv = dv / rate_x(i, s, 'ra')
+                b = b - dv
+        return b
+
+    def has_state(i, s):
+        return prev_fy(i) is None and any(k_.startswith(f'subs|{s}|eq_hist|') for k_ in CSTR)
+
+    def eq_now_x(i, s, a):
+        """종속기업 자본 계정 a 의 기준일 표시통화 부호 금액(해외는 환산 working 역사적 금액)."""
+        if co[s].get('foreign'):
+            rows_ = TRC.get((i, s, a))
+            return xsum([ref(FXt, q_, 6) for q_ in rows_]) if rows_ else X('0', 0)
+        return bal_x(s, a, i) or X('0', 0)
+
+    def eq_was_x(i, s, a):
+        """종속기업 자본 계정 a(이익잉여금 밖)의 기초 표시통화 부호 금액. 당기 취득이면 취득일 금액."""
+        pi = prev_fy(i)
+        acq_in = D_(co[s]['acq']) >= D_(Ps[i]['fy_start'])
+        if co[s].get('foreign'):
+            if a == CTA_:
+                if acq_in:
+                    return X('0', 0)
+                if pi is not None and TRC.get((pi, s, CTA_)):
+                    return ref(FXt, TRC[(pi, s, CTA_)][0], 6)
+                return cta_open_x(i, s)
+            rr = ((FXB.get((i, s)) or {}).get('rows') or {}).get(a)
+            return ref(FXt, rr, 8) if rr is not None else X('0', 0)
+        if acq_in:
+            return saq_x(s, a)
+        if pi is not None and s in Ps[pi]['tr']:
+            return bal_x(s, a, pi) or X('0', 0)
+        if has_state(i, s):
+            return cst_x(f'subs|{s}|eq_hist|{a}') or X('0', 0)
+        return eq_open_x(i, s, a)
+    eq_accts = [a_ for a_ in meta['acc_order'] if acc[a_]['type'].startswith('자본') and a_ != NCI_]
+    UPO = re.compile(r'^(\S+)에서 (\S+)로 기초 재고 미실현이익 실현')
+
+    def nax_open_x(i, s):
+        """기초(당기 취득이면 취득일) 연결상 순자산 = 자본 + 공정가치 차액 순액 - 상향 미실현(세후)."""
+        acq_in = D_(co[s]['acq']) >= D_(Ps[i]['fy_start'])
+        if acq_in and not co[s].get('foreign'):
+            na = -xsum([saq_x(s, a_) for a_ in dict.fromkeys(a for _, a in AQ_ROWS.get(s, []))] or [X('0', 0)])
+        elif co[s].get('foreign'):
+            rows_ = [rr for a_, rr in (FXB.get((i, s)) or {}).get('rows', {}).items() if a_ in eq_accts]
+            cta = X('0', 0) if acq_in else eq_was_x(i, s, CTA_)
+            if cta is None or not rows_:
+                return None
+            na = -xsum([ref(FXt, rr, 8) for rr in rows_]) - cta
+        elif has_state(i, s):
+            na = -xsum([cst_x(k_) for k_ in CSTR if k_.startswith(f'subs|{s}|eq_hist|')])
+        else:
+            na = -xsum([eq_open_x(i, s, a_) for a_ in eq_accts if (s, a_, i) in BAL or a_ == RE_])
+        its = meta['ppa'].get(s, [])
+        pac = {x_['acct'] for x_ in its} | {x_['accum'] for x_ in its if x_['accum']} | ({A['DTL']} if its else set())
+        fv = aj_lines([L for L in LINES[i] if L['e']['blk'] == s and L['e']['acct'] in pac and L['e']['sec'] in ('개시', '취득시점')
+                       and L['e']['kind'] in ('투자자본상계', 'PPA상각', '환산', '측정기간조정')])
+        up = X('0', 0)
+        if not acq_in:
+            up = aj_lines([L for L in LINES[i] if L['e']['kind'] == '미실현재고' and L['e']['sec'] == '당기' and not is_pl(L['e']['acct'])
+                           and (UPO.match(L['J']['memo'] or '') or [None, ''])[1] == s])
+            for no_, (_, row_) in UPR.items():
+                if _s(row_[2]) == s:
+                    u_ = upe_x(no_, i)
+                    up = up + u_['u_o'] - (u_['u_o'] * u_['t']).rnd() if u_ is not None else X(up.f, float('nan'))
+        return na + fv - up
 
     OBB = {}
     wo = W(sh['DT'], expect)
@@ -1806,18 +2359,19 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                 wo.put(r, c0 + 3, '=' + nax.f, num=True, fill=F_CALC, val=nax.v)
             wo.put(r, c0 + 4, '=' + fv.f, num=True, fill=F_CALC, val=fv.v)
             wo.put(r, c0 + 5, '=' + up.f, num=True, fill=F_CALC, val=up.v)
-            gw = aj_sumifs(i, dict(O=s_, D=A['GW']))
+            gw = aj_cells(i, dict(O=s_, D=A['GW']))
             wo.put(r, c0 + 6, '=' + gw.f, num=True, fill=F_CALC, val=gw.v)
             cax = (cx(2) * (cx(3) + cx(4) - cx(5))).rnd() + cx(6) if (nax is not None and px is not None) else None
             fput(wo, r, c0 + 7, cax, ob['ca'], '미완 working: 투자 일시적차이', num=True, fill=F_CALC, blank0=False)
             bx = cox(s_, 16) if (cox(s_, 16) is not None and cox(s_, 16).v == cox(s_, 16).v and IN['SCO'][CO_ROW[s_] - 3][15] not in (None, '')) else cox(s_, 9)
             fput(wo, r, c0 + 8, bx, ob['base'], '미완 working: 투자 일시적차이', num=True, fill=F_CALC, blank0=False)
             rt = cox(s_, 17) if (s_ in CO_ROW and len(IN['SCO'][CO_ROW[s_] - 3]) > 16 and IN['SCO'][CO_ROW[s_] - 3][16] not in (None, '')) \
-                else cox(meta['parent'], 5)
+                else co_tax(meta['parent'])
+            rt = tax_row(s_, i + 1, 4) or rt
             fput(wo, r, c0 + 9, rt, ob['rate'], '미완 working: 투자 일시적차이', tol=1e-9, pct=True, blank0=False)
             fput(wo, r, c0 + 10, -((cx(7) - cx(8)) * cx(9)).rnd(), ob['target'], '미완 working: 투자 일시적차이', num=True, fill=F_CALC,
                  blank0=False)
-            op = aj_sumifs(i, dict(O=s_, M='외부차이이연법인세', S='개시', D=A['DTL'])) + aj_sumifs(i, dict(O=s_, M='외부차이이연법인세', S='개시', D=A['DTA']))
+            op = aj_cells(i, dict(O=s_, M='외부차이이연법인세', S='개시', D=A['DTL'])) + aj_cells(i, dict(O=s_, M='외부차이이연법인세', S='개시', D=A['DTA']))
             fput(wo, r, c0 + 11, op, ob['open'], '미완 working: 투자 일시적차이', num=True, fill=F_CALC, blank0=False)
             ov = (P['info'][s_].get('oci_parent') or {}).get(CTA_)
             if ov is not None and c.get('foreign') and (i, s_, CTA_) in TRC:
@@ -1826,7 +2380,7 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                 dcx = ref(FXt, TRC[(i, s_, CTA_)][0], 6)
                 if not acq_in:
                     dcx = dcx - (ref(FXt, TRC[(pi, s_, CTA_)][0], 6) if pi is not None and (pi, s_, CTA_) in TRC else (cta_open_x(i, s_) or X('0', float('nan'))))
-                vx = -(dcx + aj_sumifs(i, dict(O=s_, D=CTA_, S='당기', M='<>외부차이이연법인세')))
+                vx = -(dcx + aj_cells(i, dict(O=s_, D=CTA_, S='당기', M='<>외부차이이연법인세')))
                 fput(wo, r, c0 + 12, vx, ov, '미완 working: 투자 일시적차이', num=True, fill=F_CALC, blank0=False)
                 fput(wo, r, c0 + 13, (cx(9) * cx(12)).rnd(), r0(ob['rate'] * ov), '미완 working: 투자 일시적차이', num=True, fill=F_CALC, blank0=False)
             OBB[(i, s_)] = r
@@ -1880,11 +2434,13 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             if pi is not None and s_ in Ps[pi]['scope'] and D_(c['acq']) < F0:
                 pa = nax_parts(s_, pi)
                 nxo = pa[0] + pa[1] - pa[2] if pa[0] is not None else None
+            else:
+                nxo = nax_open_x(i, s_)
             fput(wv, r, 7, nxo, X_['nax']['open'], '미완 working: 지분변동', num=True, fill=F_CALC, blank0=False)
             pa = nax_parts(s_, i)
             nxe = (pa[0] + pa[1] - pa[2]) if pa[0] is not None else None
             fput(wv, r, 8, nxe, X_['nax']['end'], '미완 working: 지분변동', num=True, fill=F_CALC, blank0=False)
-            drs = [(q_, rw) for q_, rw in SR('SDV') if _ival(rw[0]) == i + 1 and _s(rw[1]) == s_ and not _s(rw[7])]
+            drs = [(q_, rw) for q_, rw in SR('SDV') if _ival(rw[0]) == i + 1 and _s(rw[1]) == s_ and common_div(rw)]
             dx = xsum([ref(names['SDV'], q_, 4) for q_, _ in drs]) if drs else X('0', 0)
             dv_eng = X_['nax']['flow'] - X_['nax']['end'] + X_['nax']['open'] + sum(x_.get('K', 0) for x_ in X_['events'])
             if drs or abs(dv_eng) > 0.5:
@@ -1932,7 +2488,7 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             if e.get('gw_nci'):
                 gx = None
                 if (i, s_) in gsplit and e['type'] == '일부처분':
-                    bk = aj_sumifs(i, dict(O=s_, D=A['GW'], S='개시')) + aj_sumifs(i, dict(O=s_, D=A['GW'], S='취득시점')) \
+                    bk = aj_cells(i, dict(O=s_, D=A['GW'], S='개시')) + aj_cells(i, dict(O=s_, D=A['GW'], S='취득시점')) \
                         - ref(PPAt, GSCHED[(i, s_)], 15)
                     gx = (bk * (cv(5) - cv(6)) / cv(5)).rnd()
                 fput(wv, r, 18, gx, e['gw_nci'], '미완 working: 지분변동', num=True, fill=F_CALC)
@@ -1963,15 +2519,74 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
         UI[(_ival(row[0]), _s(row[1]), _s(row[2]), _s(row[5]), _s(row[6]))] = (rr, row)
     DV = {}
     for rr, row in SR('SDV'):
-        if not _s(row[7]):
+        if common_div(row):
             DV.setdefault((_ival(row[0]), _s(row[1])), []).append(rr)
     used = set()
-    tax_x = lambda s: cox(s, 5)
+    tax_x = co_tax
+    eo = {id(e): k for P in Ps for k, e in enumerate(P['entries'])}
+    eng_order = lambda J: sorted(J['lines'], key=lambda L_: eo[id(L_['e'])])      # 엔진이 분개를 만든 순서(표시는 차변 먼저)
+    JS = list({id(Ln['J']): Ln['J'] for Ln in JL}.values())
+    JN = {id(J_): n_ for n_, J_ in enumerate(JS)}
+    nth = lambda J, f: [id(J2) for J2 in JS if J2['i'] == J['i'] and J2['blk'] == J['blk'] and J2['sec'] == J['sec'] and f(J2)].index(id(J))
+
+    def ui_items(J):
+        """재고 미실현 분개 줄을 거래(재고 계정 x 원가 계정)별로 나눈다: (첫 줄, 상대 줄, 세효과 두 줄).
+        같은 회사 쌍에 재고 계정이 여럿이면 적요가 같아 한 분개로 묶이고, 이익률이 음수면 차변·대변이 뒤집힌다."""
+        ls, out, n = eng_order(J), [], 0
+        while n + 1 < len(ls):
+            it = dict(a=ls[n], b=ls[n + 1], tax=None)
+            n += 2
+            if n + 1 < len(ls) and ls[n]['e']['acct'] == A['DTA'] and ls[n + 1]['e']['acct'] == A['TAX']:
+                it['tax'] = (ls[n], ls[n + 1])
+                n += 2
+            out.append(it)
+        return out
+    UI_MEMO = re.compile(r'^(\S+)에서 (\S+)로 (기말|기초) 재고 미실현이익')
+    UIC = {}            # (기간, 판매, 매입, 재고 계정, 원가 계정) -> 기말 제거 분개의 재고 줄
+    for J_ in JS:
+        m_ = UI_MEMO.match(J_['memo'] or '')
+        if m_ and m_.group(3) == '기말' and J_['kind'] == '미실현재고' and J_['sec'] == '당기':
+            for it_ in ui_items(J_):
+                UIC[(J_['i'], m_.group(1), m_.group(2), it_['b']['e']['acct'], it_['a']['e']['acct'])] = it_['b']
 
     def d_ic(J, P, i):
         """내부 채권채무·수익비용 상계: 줄 금액 = 입력 행 금액."""
         out = {}
         e0 = J['lines'][0]['e']
+        if e0.get('ic') == 'REV':
+            # 전기 채권채무 차이를 손익 계정으로 옮긴 몫의 이월(개시: 이익잉여금 줄) 과 환입(당기: 검토 계정 줄) = 전기 내부거래차이 행 금액
+            memo0 = J['memo'][3:-len(' 이월 및 환입')] if J['memo'].startswith('전기 ') and J['memo'].endswith(' 이월 및 환입') else None
+            a0 = RE_ if J['sec'] == '개시' else IC_DIFF_BS
+            for Ln in J['lines']:
+                e = Ln['e']
+                if memo0 is None or e['acct'] != a0:
+                    continue
+                for rr, row in ict_rows('SIXD', i - 1):
+                    if (('SIXD-REV', rr) in used or _s(row[1]).replace(' ', '') != '채권채무'
+                            or f'{_s(row[2])} / {_s(row[3])} 내부거래 차이 정리({_s(row[5])}) {_s(row[8])}'.strip() != memo0):
+                        continue
+                    x = ref(names['SIXD'], rr, 5).rnd()
+                    if abs(x.v - e['amt']) > 0.5:
+                        continue
+                    used.add(('SIXD-REV', rr))
+                    out[id(Ln)] = x
+                    break
+            return out
+        lx_ = next((Ln for Ln in J['lines'] if Ln['e'].get('ic') == 'EXP'), None)
+        if lx_ is not None:
+            e0 = lx_['e']
+            # 내부거래차이 시트 행: 조정 계정 줄 = 차이 금액(채권채무 +, 수익비용 -), 검토 계정 줄은 대차 차액
+            for rr, row in ict_rows('SIXD', i):
+                if f'{_s(row[2])} / {_s(row[3])} 내부거래 차이 정리({_s(row[5])}) {_s(row[8])}'.strip() != J['memo'] or ('SIXD', rr) in used:
+                    continue
+                sg = 1 if _s(row[1]).replace(' ', '') == '채권채무' else -1
+                x = ref(names['SIXD'], rr, 5).rnd()
+                if abs(x.v * sg - e0['amt']) > 0.5:
+                    continue
+                used.add(('SIXD', rr))
+                out[id(lx_)] = x if sg > 0 else -x
+                break
+            return out
         src, key = (ICB, 'SICB') if e0.get('ic') == 'BS' else (ICP, 'SICP')
         rows_ = src.get((i + 1, J['memo']), [])
         for Ln in J['lines']:
@@ -2009,57 +2624,348 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
         return out
 
     def d_ui(J, P, i):
-        """재고 미실현이익: 기말 = 내부재고 x 이익률(입력 행), 기초 = 전기 기말 분개, 세효과 = 매입회사 세율."""
-        m_ = re.match(r'^(\S+)에서 (\S+)로 (기말|기초) 재고 미실현이익', J['memo'] or '')
-        if not m_ or len(J['lines']) > 4:
+        """재고 미실현이익: 기말 = 내부재고 x 이익률(입력 행), 기초 = 전기 기말 분개(이월 상태, 입력 기초값), 세효과 = 매입회사 세율."""
+        m_ = UI_MEMO.match(J['memo'] or '')
+        if not m_:
             return {}
         seller, buyer, kind = m_.groups()
-        out = {}
-        es = J['lines']
-        tx = tax_x(buyer)
-        if kind == '기말':
-            cg = next((Ln for Ln in es if Ln['e']['amt'] > 0 and is_pl(Ln['e']['acct'])), None)
-            iv = next((Ln for Ln in es if Ln['e']['amt'] < 0 and not is_pl(Ln['e']['acct']) and Ln['e']['acct'] != A['DTA']), None)
-            if cg is None or iv is None:
-                return {}
-            row = UI.get((i + 1, seller, buyer, iv['e']['acct'], cg['e']['acct']))
-            if row is None:
-                return {}
-            out[id(cg)] = (ref(names['SUI'], row[0], 4) * ref(names['SUI'], row[0], 5)).rnd()
-            out[id(iv)] = -lx(cg)
-            dta = next((Ln for Ln in es if Ln['e']['acct'] == A['DTA']), None)
-            if dta is not None and tx is not None:
-                out[id(dta)] = (lx(cg) * tx).rnd()
-        else:
-            iv = next((Ln for Ln in es if Ln['e']['amt'] > 0 and not is_pl(Ln['e']['acct']) and Ln['e']['acct'] != A['DTA']), None)
-            cg = next((Ln for Ln in es if Ln['e']['amt'] < 0 and is_pl(Ln['e']['acct'])), None)
-            pi = prev_fy(i)
-            ck_ = f"un_inv|{seller}|{buyer}|{iv['e']['acct'] if iv else ''}|{cg['e']['acct'] if cg else ''}"
-            if iv is not None and cg is not None and pi is None and ck_ in CSTR:
-                # 첫 기간 전기 이월: 기초 미실현이익 = 전기 이월 상태, 세효과 = 이월 세율
-                out[id(iv)] = cst_x(ck_)
-                out[id(cg)] = -lx(iv)
-                dta = next((Ln for Ln in es if Ln['e']['acct'] == A['DTA']), None)
-                tr_ = cst_x('un_tax|inv|' + ck_[len('un_inv|'):]) or tx
-                if dta is not None and tr_ is not None:
-                    out[id(dta)] = -(lx(iv) * tr_).rnd()
-                return out
-            if iv is None or cg is None or pi is None:
-                return {}
-            pjs = [Ln for Ln in LINES[pi] if (Ln['J']['memo'] or '').startswith(f'{seller}에서 {buyer}로 기말 재고 미실현이익 제거')
-                   and Ln['e']['amt'] > 0 and Ln['e']['acct'] == cg['e']['acct']]
-            if len(pjs) != 1:
-                return {}
-            pj = pjs[0]
-            out[id(iv)] = ref(AJt, pj['r'], 5, AJt)
-            out[id(cg)] = -lx(iv)
-            dta = next((Ln for Ln in es if Ln['e']['acct'] == A['DTA']), None)
-            if dta is not None and tx is not None:
-                out[id(dta)] = -(lx(iv) * tx).rnd()
+        out, tx, pi = {}, tax_x(buyer), prev_fy(i)
+        for it in ui_items(J):
+            a_, b_ = it['a'], it['b']
+            if kind == '기말':
+                inv, cogs, t_ = b_['e']['acct'], a_['e']['acct'], tx
+                row = UI.get((i + 1, seller, buyer, inv, cogs))
+                u = ((ref(names['SUI'], row[0], 4) * ref(names['SUI'], row[0], 5)).rnd()
+                     - (ref(names['SUI'], row[0], 10).rnd() if filled('SUI', row[0], 10) else X('0', 0))) if row else None
+            else:
+                inv, cogs, t_ = a_['e']['acct'], b_['e']['acct'], tx
+                key = f'{seller}|{buyer}|{inv}|{cogs}'
+                row = UI.get((i + 1, seller, buyer, inv, cogs))
+                if pi is not None and (pi, seller, buyer, inv, cogs) in UIC:
+                    u = -lsx(UIC[(pi, seller, buyer, inv, cogs)])
+                elif pi is None and f'un_inv|{key}' in CSTR:
+                    u, t_ = cst_x(f'un_inv|{key}'), cst_x(f'un_tax|inv|{key}') or tx
+                else:
+                    u = (cell_x('SUI', row[0], 8).rnd() - cell_x('SUI', row[0], 11).rnd()) if row else None
+            if u is None:
+                continue
+            out[id(a_)] = u
+            out[id(b_)] = -lsx(a_)
+            if it['tax'] and t_ is not None:
+                d_, x_ = it['tax']
+                tv = (lsx(a_) * t_).rnd()
+                out[id(d_)] = tv if kind == '기말' else -tv
+                out[id(x_)] = -lsx(d_)
         return out
 
+    def nci_open_x(s, i):
+        """기초 비지배율: 기초 전 마지막 지분변동 후, 없으면 첫 지분변동 전 지분율, 그것도 없으면 회사 시트."""
+        if s in OWN:
+            return nci_x(s, i)
+        ev = ev_last(s, i, strict=True)
+        evs = ev_rows(s, None, None, CAPITAL + ('BUY', 'SELL'))
+        e = ref(names['SEV'], ev[0], 5) if ev else ref(names['SEV'], evs[0][0], 4) if evs else cox(s, 6)
+        return X('1', 1) - e if e is not None else None
+
+    def d_ui_open(J, P, i):
+        """첫 기간 기초 재고 미실현이익(입력값): 미실현 재고 시트 기초 칸, 세효과 = 매입회사 세율, 비지배 배분 = 판매회사 비지배율."""
+        memo = J['memo'] or ''
+        m_ = UI_MEMO.match(memo)
+        if not m_ or '(입력값)' not in memo:
+            return {}
+        seller, buyer, _ = m_.groups()
+        ls, out, tx = eng_order(J), {}, tax_x(buyer)
+        if memo.endswith('비지배 배분'):
+            # 바로 앞 분개(같은 거래의 기초 제거)의 마지막 이익잉여금 줄 x 판매회사 비지배율
+            n = JN[id(J)] - 1
+            re_l = next((L for L in reversed(eng_order(JS[n])) if L['e']['acct'] == RE_), None) if n >= 0 else None
+            nx = nci_open_x(seller, i)
+            if re_l is None or nx is None:
+                return {}
+            y = (nx * lsx(re_l)).rnd()
+            return {id(Ln): (y if Ln['e']['acct'] == NCI_ else -y) for Ln in ls}
+        rows_ = {}
+        for k_, (rr, _) in UI.items():
+            if k_[:3] == (i + 1, seller, buyer) and filled('SUI', rr, 8):
+                rows_.setdefault(k_[3], []).append(rr)
+        grp = []
+        for Ln in ls:
+            if Ln['e']['acct'] in (RE_, A['DTA']):
+                grp.append(Ln)
+                continue
+            rr = rows_[Ln['e']['acct']].pop(0) if rows_.get(Ln['e']['acct']) else None
+            if rr is not None and tx is not None:
+                out[id(Ln)] = -(ref(names['SUI'], rr, 8).rnd() - cell_x('SUI', rr, 11).rnd())
+                tv = (-lsx(Ln) * tx).rnd()
+                for L2 in grp:
+                    out[id(L2)] = tv if L2['e']['acct'] == A['DTA'] else -lsx(Ln) - tv
+            grp = []
+        return out
+
+    # --- 내부 대손충당금·사채·리스
+    SICAK = {}
+    for rr, row in SR('SICA'):
+        SICAK[(_ival(row[0]), (_s(row[1]), _s(row[2]), _s(row[3]), _s(row[6])))] = rr
+    ict_rows = lambda key, i: [(rr, row) for rr, row in SR(key) if _ival(row[0]) == i + 1]
+
+    def guar_do_x(i, rr, row):
+        """내부보증 기초 이연법인세: 입력 칸, 공란이면 직전 기간 같은 보증번호 행 기말, 그것도 없으면 이월 상태, 없으면 기말과 같음."""
+        if filled('SIGU', rr, 16):
+            return ref(names['SIGU'], rr, 16).rnd()
+        pi = prev_fy(i)
+        if pi is not None:
+            hit = next((q_ for q_, rw in ict_rows('SIGU', pi) if _s(rw[1]) == _s(row[1])), None)
+            if hit is not None:
+                return cell_x('SIGU', hit, 15).rnd()
+        elif cst_x(f'ic_guar_dt|{_s(row[1])}') is not None:
+            return cst_x(f'ic_guar_dt|{_s(row[1])}').rnd()
+        return cell_x('SIGU', rr, 15).rnd()
+
+    def lease_lr_x(i, rr, row):
+        """리스제공자 기초 누적 리스수익: 입력 칸, 공란이면 직전 기간 누적(이월 상태)."""
+        if filled('SILS', rr, 16):
+            return ref(names['SILS'], rr, 16).rnd()
+        if _dd(row[2]) >= D_(Ps[i]['fy_start']):
+            return X('0', 0)
+        pi = prev_fy(i)
+        if pi is None:
+            return cst_x(f'ic_lease_lr|{_s(row[1])}') or X('0', 0)
+        q_ = next(((r2, w2) for r2, w2 in ict_rows('SILS', pi) if _s(w2[1]) == _s(row[1])), None)
+        return lease_lr_x(pi, *q_) + cell_x('SILS', q_[0], 11).rnd() if q_ else X('0', 0)
+
+    def d_ict(J, P, i):
+        """내부 채권 대손충당금, 내부 사채 의제상환, 내부 리스: 입력 행 금액. 개시·비지배 배분 포함."""
+        memo, out, ls = J['memo'] or '', {}, eng_order(J)
+        share = memo.endswith(' 비지배 배분')
+        base = memo[:-len(' 비지배 배분')] if share else memo
+        z, pi, F0 = X('0', 0), prev_fy(i), D_(P['fy_start'])
+        at = [0]
+
+        def give(pairs):
+            """(계정, 식) 을 엔진 줄 순서로 배정. 금액 0 인 식은 엔진이 줄을 만들지 않는다."""
+            for a_, x_ in pairs:
+                if x_ is None or not x_.v:
+                    continue
+                k = next((q_ for q_ in range(at[0], len(ls)) if ls[q_]['e']['acct'] == a_), None)
+                if k is not None:
+                    out[id(ls[k])] = x_
+                    at[0] = k + 1
+
+        def split(items):
+            """비지배 배분: 귀속 회사별 개시 이익잉여금 몫 x 비지배율."""
+            for c_, x_ in items:
+                n_ = nci_x(c_, i) if c_ != meta['parent'] and c_ in co else None
+                if n_ is not None:
+                    y = (n_ * x_).rnd()
+                    give([(NCI_, y), (RE_, -y)])
+        if J['kind'] == '내부충당금':
+            keys = [tuple(k_.split('|')[1:]) for k_ in CSTR if k_.startswith('ic_allow|')] if pi is None else [
+                k_[1] for k_ in SICAK if k_[0] == pi + 1]
+            keys = [k_ for k_ in dict.fromkeys(keys + [k_[1] for k_ in SICAK if k_[0] == i + 1])
+                    if base.startswith(f'{k_[0]} 내부 채권({k_[1]}) 대손충당금 제거')]
+            for k_ in keys:
+                rr = SICAK.get((i + 1, k_))
+                if rr is not None and filled('SICA', rr, 6):
+                    xo = ref(names['SICA'], rr, 6).rnd()
+                elif pi is not None:
+                    xo = cell_x('SICA', SICAK[(pi + 1, k_)], 5).rnd() if (pi + 1, k_) in SICAK else z
+                else:
+                    xo = (cst_x('ic_allow|' + '|'.join(k_)) or z).rnd()
+                d_ = (cell_x('SICA', rr, 5).rnd() if rr is not None else z) - xo
+                if share:
+                    split([(k_[0], -xo)])
+                else:
+                    give([(k_[2], xo), (RE_, -xo)] if J['sec'] == '개시' else [(k_[2], d_), (k_[3], -d_)])
+        elif J['kind'] == '내부사채':
+            for rr, row in ict_rows('SIBD', i):
+                if f'{_s(row[1])} {_s(row[4])} 보유 {_s(row[3])} 발행 사채 의제상환 {_s(row[16])}'.strip() != base:
+                    continue
+                c_ = lambda j: cell_x('SIBD', rr, j).rnd()
+                B, C_, IE, IR = c_(7), c_(9), c_(11), c_(13)
+                plug, new = -(B - C_ + IR - IE), _dd(row[2]) >= F0
+                if share:
+                    split([] if new else [(_s(row[3]), plug)])
+                elif J['sec'] == '개시':
+                    give([(RE_, plug), (_s(row[5]), -plug)])
+                else:
+                    give([(_s(row[5]), B if new else B + plug), (_s(row[7]), -C_), (_s(row[11]), IR), (_s(row[9]), -IE)]
+                         + ([(_s(row[15]) or '사채상환손익', plug)] if new else []))
+        elif J['kind'] == '내부보증':
+            for rr, row in ict_rows('SIGU', i):
+                if f'{_s(row[1])} {_s(row[2])} 보증 {_s(row[3])} 금융보증 제거 {_s(row[16]) if len(row) > 16 else ""}'.strip() != base:
+                    continue
+                c_ = lambda j: cell_x('SIGU', rr, j).rnd()
+                L_, R_, G_, PA, SE, D = c_(6), c_(8), c_(10), c_(12), c_(14), c_(15)
+                D_o = guar_do_x(i, rr, row)
+                xx = -(L_ - R_ + G_ - PA - SE - D_o)
+                dta = A['DTA'] if ((D.v if D.v else D_o.v) >= 0) else A['DTL']
+                if share:
+                    split([(_s(row[2]), -(L_ - R_ + G_ - D_o)), (_s(row[3]), PA + SE)])
+                elif J['sec'] == '개시':
+                    give([(RE_, xx), (_s(row[4]), -xx)])
+                else:
+                    give([(_s(row[4]), L_ + xx), (_s(row[6]), -R_), (_s(row[8]), G_), (_s(row[10]), -PA), (_s(row[12]), -SE),
+                          (dta, -D), (A['TAX'], D - D_o)])
+        else:
+            for rr, row in ict_rows('SILS', i):
+                if f'{_s(row[1])} {_s(row[3])} 제공 {_s(row[4])} 이용 내부 리스 제거 {_s(row[16])}'.strip() != base:
+                    continue
+                c_ = lambda j: cell_x('SILS', rr, j).rnd()
+                ROU, LL, LR, Dep, Int = c_(7), c_(9), c_(11), c_(13), c_(15)
+                xx = ROU + Dep + Int - LL - LR
+                if share:
+                    lr_ = lease_lr_x(i, rr, row)
+                    split([(_s(row[3]), lr_), (_s(row[4]), xx - lr_)])
+                elif J['sec'] == '개시':
+                    give([(RE_, xx), (_s(row[7]), -xx)])
+                else:
+                    give([(_s(row[7]), LL + xx), (_s(row[5]), -ROU), (_s(row[9]), LR), (_s(row[11]), -Dep), (_s(row[13]), -Int)])
+        return out
+    man_used = set()
+
+    def d_man(J, P, i):
+        """수기조정: 입력 행 차변 - 대변."""
+        out = {}
+        for Ln in eng_order(J):
+            e = Ln['e']
+            for rr, row in SR('SMAN'):
+                b_ = _s(row[1]) if _s(row[1]) in co else '공통'
+                if rr in man_used or _ival(row[0]) != i + 1 or b_ != J['blk'] or _s(row[3]) != _s(J['memo']) or _s(row[4]) != e['acct']:
+                    continue
+                d_, c_ = cell_x('SMAN', rr, 7), cell_x('SMAN', rr, 8)
+                x = (d_ - c_ if d_.v and c_.v else d_ if not c_.v else -c_).rnd()
+                if x.v == e['amt']:
+                    man_used.add(rr)
+                    out[id(Ln)] = x
+                    break
+        return out
+
+    def acx_x(s):
+        """자본화된 취득관련원가 = 취득대가 시트 구성 행 합계."""
+        rows_ = [rr for rr, row in SR('SCNS') if _s(row[0]) == s and _s(row[1]).replace(' ', '').startswith('취득관련원가')]
+        return xsum([cell_x('SCNS', rr, 3) for rr in rows_]).rnd() if rows_ else None
+
+    def acx_paid(s):
+        """취득관련원가 중 취득 회계연도 현금 지급액(취득대가 시트 끝 칸). 공란이면 None."""
+        rows_ = [rr for rr, row in SR('SCNS') if _s(row[0]) == s and _s(row[1]).replace(' ', '').startswith('취득관련원가') and filled('SCNS', rr, 8)]
+        return xsum([cell_x('SCNS', rr, 8) for rr in rows_]).rnd() if rows_ else None
+
+    def d_acx(J, P, i):
+        """취득관련원가 비용 처리: 취득대가 시트 금액."""
+        x = acx_x(J['blk'])
+        return {} if x is None else {id(Ln): (x if Ln['e']['amt'] > 0 else -x) for Ln in J['lines']}
+
+    def d_imp(J, P, i):
+        """영업권 손상차손: 입력 행 기능통화 금액(해외는 x 평균환율)."""
+        s = J['blk']
+        rr = next((rr for rr, row in SR('SGWI') if _s(row[0]) == s and _ival(row[1]) == i + 1), None)
+        if rr is None:
+            return {}
+        x = cell_x('SGWI', rr, 3)
+        x = (x * rate_x(i, s, 'ra')).rnd() if co[s].get('foreign') else x.rnd()
+        return {id(Ln): (-x if Ln['e']['acct'] == A['GW'] else x) for Ln in J['lines']}
+
+    def d_imp_open(J, P, i):
+        """첫 기간 전 영업권 손상 누계: 영업권손상 시트 기준일 번호 0 행 x 개시환율."""
+        s = J['blk']
+        rr = next((rr for rr, row in SR('SGWI') if _s(row[0]) == s and filled('SGWI', rr, 2) and _ival(row[1]) == 0), None)
+        if rr is None or ro_x(i, s) is None:
+            return {}
+        x = (cell_x('SGWI', rr, 3) * ro_x(i, s)).rnd()
+        return {id(Ln): (-x if Ln['e']['acct'] == A['GW'] else x) for Ln in J['lines']}
+
+    def d_ob_open(J, P, i):
+        """투자 일시적차이 이연법인세 전기말 잔액: 회사 시트 입력 칸. 기타포괄손익 인식분은 기타포괄손익누계 계정 비율로 나눈다."""
+        s, rr = J['blk'], CO_ROW.get(J['blk'])
+        if rr is None:
+            return {}
+        v, q_ = cell_x('SCO', rr, 26).rnd(), cell_x('SCO', rr, 27).rnd()
+        ol = [Ln for Ln in J['lines'] if acc.get(Ln['e']['acct'], {}).get('type') == '자본-OCI누계']
+        out = {id(Ln): (-v if Ln['e']['acct'] == A['DTL'] else v - q_) for Ln in J['lines'] if Ln not in ol}
+        if len(ol) == 1:
+            out[id(ol[0])] = q_
+        elif ol:
+            o_ = {id(Ln): eq_open_x(i, s, Ln['e']['acct']) - saq_x(s, Ln['e']['acct']) for Ln in ol}
+            for Ln in ol[:-1]:
+                out[id(Ln)] = (q_ * o_[id(Ln)] / xsum(list(o_.values()))).rnd()
+            out[id(ol[-1])] = q_ - xsum([lsx(Ln) for Ln in ol[:-1]])
+        return out
+
+    def d_net(J, P, i):
+        """같은 회사 법인세 자산·부채 상계 표시: 작은 쪽 금액."""
+        m_ = re.search(r'^(.*) (이연법인세|당기법인세) 자산·부채 상계 표시$', J['memo'] or '')
+        x = next((c for c in P['scope'] if m_ and co[c]['name'] == m_.group(1) and (J['blk'] == c or c == meta['parent'])), None)
+        if x is None:
+            return {}
+
+        def own(a_):
+            b_ = bal_x(x, a_, i) or X('0', 0)
+            return (b_ * rate_x(i, x, 'rc')).rnd() if co[x].get('foreign') else b_.rnd()
+        if m_.group(2) == '당기법인세':
+            net_ = meta.get('tax_net') or {}
+            va, vb = own(net_.get('cta')), -own(net_.get('ctl'))
+        else:
+            ob_ = '외부차이이연법인세'
+            who = lambda L: meta['parent'] if L['e']['kind'] == ob_ or L['e']['blk'] not in co else L['e']['blk']
+            part = lambda a_: aj_lines([L for L in LINES[i] if L['e']['acct'] == a_ and L['e']['kind'] not in ('미실현재고', '미실현유형자산', J['kind'])
+                                        and who(L) == x])
+            inv = aj_lines([L for L in LINES[i] if L['e']['acct'] == A['DTA'] and L['e']['kind'] == '미실현재고' and L['e']['sec'] == '당기'
+                            and '기말 재고 미실현이익' in (L['J']['memo'] or '')
+                            and (re.search(r'에서 (\S+)로', L['J']['memo'] or '') or [None, None])[1] == x])
+            ups = []
+            for no_, (_, row_) in UPR.items():
+                if _s(row_[3]) == x and _dd(row_[1]) <= D_(P['date']):
+                    u_ = upe_x(no_, i)
+                    ups.append((u_['u_k'] * u_['t']).rnd() if u_ is not None else X('0', float('nan')))
+            va = own(A['DTA']) + part(A['DTA']) + inv + xsum(ups or [X('0', 0)])
+            vb = -(own(A['DTL']) + part(A['DTL']))
+        t = X(f'MIN({va.f},{vb.f})', min(va.v, vb.v))
+        return {id(Ln): (t if Ln['e']['amt'] > 0 else -t) for Ln in J['lines']}
+
+    def d_sep(J, P, i):
+        """지배기업 별도 손상차손(환입) 되돌림: 지배기업 손상 손익 계정 잔액, 재구성 기초는 기준일 누계 - 당기."""
+        s, rr, par = J['blk'], CO_ROW.get(J['blk']), meta['parent']
+        row = IN['SCO'][rr - 3] if rr else []
+        acct, contra = [_s(row[c_ - 1]) if len(row) >= c_ else '' for c_ in (24, 25)]
+        if not acct:
+            return {}
+        x = (bal_x(par, acct, i) or X('0', 0)).rnd()
+        if J['sec'] == '개시':
+            cum = -(bal_x(par, contra, i) or X('0', 0)).rnd() if contra else (cox(s, 9) - (bal_x(par, co[s]['inv_acct'], i) or X('0', 0))).rnd()
+            x = cum - x
+        hit = contra or co[s]['inv_acct']
+        return {id(Ln): (x if Ln['e']['acct'] == hit else -x) for Ln in J['lines']}
+
+    def d_recl(J, P, i):
+        """자본 내부 대체: 자본-기타 계정 변동(기말 - 기초, 재구성은 기초 - 취득일)을 되돌리고 이익잉여금은 대차 차액."""
+        s, out = J['blk'], {}
+        for Ln in J['lines']:
+            a_ = Ln['e']['acct']
+            if acc.get(a_, {}).get('type') != '자본-기타':
+                continue
+            if J['sec'] == '개시':
+                h_ = (saq_x(s, a_) * rate_x(i, s, 'acq')).rnd() if co[s].get('foreign') else saq_x(s, a_)
+                out[id(Ln)] = -(eq_was_x(i, s, a_) - h_)
+            else:
+                out[id(Ln)] = -(eq_now_x(i, s, a_) - eq_was_x(i, s, a_))
+        return out
+
+    RETAX = 'PPA 이연법인세 세율 변동 재측정'
+
+    def d_retax(J, i, opening):
+        x = ppa_retax_x(i, J['blk'], opening)
+        return {} if x is None else {id(Ln): (x if Ln['e']['acct'] == A['DTL'] else -x) for Ln in J['lines']}
+
     def d_ppa(J, P, i):
-        m_ = re.search(r'PPA (.+) 상각 \d+개월$', J['memo'] or '')
+        if RETAX in (J['memo'] or ''):
+            return d_retax(J, i, False)
+        m_ = re.search(r'PPA (.+) 공정가치 차액 실현 [\d.,]+%\((\d{4}-\d{2}-\d{2})\)$', J['memo'] or '')
+        if m_:
+            rr = RSCH.get((i, J['blk'], m_.group(1), D_(m_.group(2))))
+            if rr is None:
+                return {}
+            return {id(Ln): x for Ln, x in zip(eng_order(J), (ref(PPAt, rr, 9), -ref(PPAt, rr, 9), ref(PPAt, rr, 13), -ref(PPAt, rr, 13)))}
+        m_ = re.search(r'PPA (.+) 상각 [\d.]+개월$', J['memo'] or '')
         if not m_:
             return {}
         rr = SCHED.get((i, J['blk'], m_.group(1)))
@@ -2067,13 +2973,14 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             return {}
         it = next((x for x in meta['ppa'].get(J['blk'], []) if x['item'] == m_.group(1)), None)
         out = {}
-        exp_l = next((Ln for Ln in J['lines'] if Ln['e']['acct'] == it['exp'] and Ln['e']['amt'] > 0), None)
+        ls = eng_order(J)               # 비용, 상각누계액 순. 차액이 음수면 차변·대변이 뒤집힌다
+        exp_l = next((Ln for Ln in ls if Ln['e']['acct'] == it['exp']), None)
         if exp_l is None:
             return {}
         out[id(exp_l)] = ref(PPAt, rr, 12)
-        acc_l = next((Ln for Ln in J['lines'] if Ln['e']['acct'] == it['accum'] and Ln['e']['amt'] < 0), None)
+        acc_l = next((Ln for Ln in ls if Ln['e']['acct'] == it['accum'] and Ln is not exp_l), None)
         if acc_l is not None:
-            out[id(acc_l)] = -lx(exp_l)
+            out[id(acc_l)] = -lsx(exp_l)
         dtl = next((Ln for Ln in J['lines'] if Ln['e']['acct'] == A['DTL']), None)
         if dtl is not None:
             out[id(dtl)] = ref(PPAt, rr, 14)
@@ -2102,19 +3009,12 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                     out[id(Ln)] = -y
                 elif Ln['e']['acct'] == NCI_:
                     out[id(Ln)] = y
-        elif re.search(r'자본 변동\(.+\) 중 비지배 몫', J['memo']) and not co[s].get('foreign'):
+        elif re.search(r'자본 변동\(.+\) 중 비지배 몫', J['memo']):
             a_ = re.search(r'자본 변동\((.+)\) 중 비지배 몫', J['memo']).group(1)
-            pi, n = prev_fy(i), nci_x(s, i)
-            if a_ not in acc or n is None:
+            n, o_ = neff_x(s, i) or nci_x(s, i), eq_was_x(i, s, a_) if a_ in acc else None
+            if n is None or o_ is None:
                 return {}
-            z = X('0', 0)
-            if pi is not None and s in Ps[pi]['tr']:
-                o_ = bal_x(s, a_, pi) or z
-            elif D_(co[s]['acq']) == D_(P['fy_start']):
-                o_ = saq_x(s, a_)
-            else:
-                return {}
-            y = (n * ((bal_x(s, a_, i) or z) - o_)).rnd()
+            y = (n * (eq_now_x(i, s, a_) - o_)).rnd()
             for Ln in J['lines']:
                 if Ln['e']['acct'] == a_:
                     out[id(Ln)] = -y
@@ -2140,10 +3040,13 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             pi = prev_fy(i)
             acq_in = D_(co[s]['acq']) >= D_(P['fy_start'])
             cur = TRC.get((i, s, CTA_))
-            if not cur or (not acq_in and pi is not None and not TRC.get((pi, s, CTA_))):
+            was_ = TRC.get((pi, s, CTA_)) if pi is not None else None
+            if not cur or (not acq_in and pi is not None and not was_ and (pi, s) not in FXB):
                 return {}
             dcta = ref(FXt, cur[0], 6)
-            if not acq_in and pi is not None:
+            if not acq_in and pi is not None and not was_:
+                pass            # 직전 기간 환산차이 0 (환산표에 줄 없음)
+            elif not acq_in and pi is not None:
                 dcta = dcta - ref(FXt, TRC[(pi, s, CTA_)][0], 6)
             elif not acq_in:
                 co_ = cta_open_x(i, s)
@@ -2223,6 +3126,11 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                 gfc = ref(PPAt, gr_, 3) - ref(PPAt, gr_, 9)
             else:
                 gfc = (ref(PPAt, gr_, 3) - ref(PPAt, gr_, 9) - ref(PPAt, gr_, 10)) if gr_ else gw_k / ref(PPAt, ACQ[s]['rate'], 4)
+            lo_ = 1 if cst_x(f'subs|{s}|led|gw_imp_fc') is not None else 0
+            im_ = [cell_x('SGWI', rr, 3) for rr, row in SR('SGWI') if _s(row[0]) == s and lo_ <= (_ival(row[1]) or 0) <= (0 if recon else i + 1)]
+            im_ += [cst_x(f'subs|{s}|led|gw_imp_fc')] if lo_ and not recon else []
+            if im_:
+                gfc = gfc - xsum(im_)
             dg = (gfc * rc).rnd() - book
             out[id(gl)] = dg
             for Ln in J['lines']:
@@ -2231,16 +3139,31 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
         net = []
         dtl_now, dtl_prev, t_cur = [], [], []
         ok = True
-        for it in meta['ppa'].get(s, []):
+        F0_, d1_ = D_(P['fy_start']), D_(P['date']) + _dt.timedelta(days=1)
+        for k_, it in enumerate(meta['ppa'].get(s, [])):
             fv = ppa_src(s, it['item'], 4)
-            tx = ppa_src(s, it['item'], 9)
-            tx = tx if (tx is not None and tx.v == tx.v and tx.v) else cox(s, 5)
+            # 재측정 뒤 세율(기말)과 전기까지의 세율(직전 장부, 당기 상각)
+            tx = ppa_tax(s, it['item']) if recon else ppa_rate(i, s, it['item'])
+            txn = ppa_rate(i, s, it['item'], opening=True) if recon else ppa_rate(i, s, it['item'], after=True)
             if fv is None or tx is None:
                 ok = False
                 break
             l1 = one(f'PPA {it["item"]}')
+            # 처분·판매로 실현된 몫은 남은 차액에서 빠진다: 기말 남은 비율 x 마감환율 - (기초 남은 비율 x 직전 환율 - 당기 실현액)
+            q0, q1 = rl_x(i, s, k_, it['item'], F0_), rl_x(i, s, k_, it['item'], F0_ if recon else d1_)
+            one_ = X('1', 1)
+            f1 = fv * (one_ - q1) if q1 is not None else fv
+            f0 = fv * (one_ - q0) if q0 is not None and not recon else fv
+            rls = [(fv * q0 * rc).rnd()] if (recon and q0 is not None) else [] if recon else [
+                ref(PPAt, rr_, 9) for (i_, s_, n_, _), rr_ in RSCH.items() if (i_, s_, n_) == (i, s, it['item'])]
+            if recon and q0 is not None:
+                t_cur.append((fv * tx * q0 * rc).rnd())
+            elif not recon:
+                t_cur += [ref(PPAt, rr_, 13) for (i_, s_, n_, _), rr_ in RSCH.items() if (i_, s_, n_) == (i, s, it['item'])]
             if l1 is not None:
-                out[id(l1)] = (fv * rc).rnd() - (fv * pr).rnd()
+                out[id(l1)] = (f1 * rc).rnd() - (f0 * pr).rnd()
+                if rls:
+                    out[id(l1)] = out[id(l1)] + xsum(rls)
                 net.append(lsx(l1))
             rr = SCHED.get((i, s, it['item']))
             if it['amort'] and rr is not None and recon:
@@ -2264,10 +3187,12 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                 break
             else:
                 cum_i = cum_p = X('0', 0)
-            dtl_now.append((fv - cum_i) * tx)
-            dtl_prev.append((fv - cum_p) * tx)
+            dtl_now.append((f1 - cum_i) * txn)
+            dtl_prev.append((f0 - cum_p) * tx)
         if ok:
             l3 = one('PPA 이연법인세부채')
+            t_cur += [lsx(L) for L in LINES[i] if L['e']['blk'] == s and L['e']['kind'] == 'PPA상각' and L['e']['acct'] == A['DTL']
+                      and RETAX in (L['J']['memo'] or '') and (L['e']['sec'] == '개시') == recon]
             if l3 is not None:
                 out[id(l3)] = -(xsum(dtl_now) * rc).rnd() + (xsum(dtl_prev) * pr).rnd() - xsum(t_cur)
                 net.append(lsx(l3))
@@ -2280,7 +3205,7 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
 
     def d_gwa(J, P, i):
         rr = GSCHED.get((i, J['blk']))
-        if rr is None or not re.search(r'영업권 상각 \d+개월$', J['memo'] or ''):
+        if rr is None or not re.search(r'영업권 상각 [\d.]+개월$', J['memo'] or ''):
             return {}
         col = 12
         if (i, J['blk']) in gsplit:
@@ -2306,12 +3231,65 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
         rr = SCHED.get((i, s, it['item']))
         return (ref(PPAt, rr, 4) * ref(PPAt, rr, 8) / ref(PPAt, rr, 5)) if rr is not None else None
 
+    def rseg_of(J):
+        """재구성 PPA 상각 분개의 (구간 번호, 항목, 근거 행). 같은 항목 분개는 구간 순서대로 나온다."""
+        pat = lambda J2: (re.search(r'PPA (.+) 상각 [\d.]+개월$', J2['memo'] or '') or [None, None])[1] if J2['kind'] == 'PPA상각' else None
+        k_ = pat(J)
+        rows_ = [g for g in RSEG.get((J['i'], J['blk']), []) if g[1] == k_]
+        n = nth(J, lambda J2: pat(J2) == k_) if k_ else len(rows_)
+        return rows_[n] if n < len(rows_) else None
+
+    def d_ppa_open_real(J, i, s, item, d_):
+        """첫 기간 전 처분·판매 실현: 차액 x 실현 비율(누계 반올림 차이), 세효과는 실현 전·후 남은 잔액 x 세율 차이."""
+        its, F0 = meta['ppa'].get(s, []), D_(Ps[i]['fy_start'])
+        k = next((n for n, y in enumerate(its) if y['item'] == item), None)
+        rr = next((q_ for dd_, q_ in PREAL.get((s, item), []) if dd_ == d_), None)
+        rx = ro_x(i, s) if co[s].get('foreign') else X('1', 1)
+        if k is None or rr is None or rx is None:
+            return {}
+        z, q, q0 = X('0', 0), real_q(rr), rl_x(i, s, k, item, d_)
+        q0 = q0 if q0 is not None else z
+        fv, tx = ppa_src(s, item, 4), ppa_tax(s, item)
+        if fv is None or tx is None:
+            return {}
+        if co[s].get('foreign'):
+            x, t = (fv * q * rx).rnd(), (fv * tx * q * rx).rnd()
+        else:
+            x = (fv * (q0 + q)).rnd() - (fv * q0).rnd()
+
+            def rest(own):
+                parts = []
+                for n, y in enumerate(its):
+                    f_, t_ = ppa_src(s, y['item'], 4), ppa_tax(s, y['item'])
+                    cum = recon_cum(i, s, y) if y['amort'] and y['life'] else z
+                    qn = own if n == k else (rl_x(i, s, n, y['item'], F0) if n < k else None)
+                    if f_ is None or t_ is None or cum is None:
+                        return None
+                    parts.append(((f_ * (X('1', 1) - qn) if qn is not None else f_) - cum) * t_)
+                return xsum(parts).rnd()
+            a0, a1 = rest(q0), rest(q0 + q)
+            if a0 is None or a1 is None:
+                return {}
+            t = a0 - a1
+        return {id(Ln): y for Ln, y in zip(eng_order(J), (x, -x, t, -t))}
+
     def d_ppa_open(J, P, i):
         """재구성 PPA 상각(취득일부터 기초 전일까지): 상각액 = 차액 x 기초 누적 개월 / 내용연수 x 개시환율."""
-        m_ = re.search(r'PPA (.+) 상각 \d+개월$', J['memo'] or '')
         s = J['blk']
+        if RETAX in (J['memo'] or ''):
+            return d_retax(J, i, True)
+        m_ = re.search(r'PPA (.+) 공정가치 차액 실현 [\d.,]+%\((\d{4}-\d{2}-\d{2})\)$', J['memo'] or '')
+        if m_:
+            return d_ppa_open_real(J, i, s, m_.group(1), D_(m_.group(2)))
+        m_ = re.search(r'PPA (.+) 상각 [\d.]+개월$', J['memo'] or '')
         if not m_:
             return {}
+        if (i, s) in RSEG:
+            g = rseg_of(J)
+            if g is None:
+                return {}
+            x, t = ref(PPAt, g[2], 10), ref(PPAt, g[2], 14)
+            return {id(Ln): y for Ln, y in zip(eng_order(J), (x, -x, t, -t))}
         its = [x for x in meta['ppa'].get(s, []) if x['amort'] and x['life']]
         k = next((n for n, x in enumerate(its) if x['item'] == m_.group(1)), None)
         if k is None:
@@ -2323,15 +3301,13 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             return {}
         x = (cum * rx).rnd()
         if co[s].get('foreign'):
-            tx_ = ppa_src(s, it['item'], 9)
-            tx_ = tx_ if (tx_ is not None and tx_.v == tx_.v and tx_.v) else cox(s, 5)
+            tx_ = ppa_tax(s, it['item'])
             t = (cum * tx_ * rx).rnd() if tx_ is not None else None
         else:
             def tgt(upto):
                 parts = []
                 for n, y in enumerate(its):
-                    tr_ = ppa_src(s, y['item'], 9)
-                    tr_ = tr_ if (tr_ is not None and tr_.v == tr_.v and tr_.v) else cox(s, 5)
+                    tr_ = ppa_tax(s, y['item'])
                     fv = ppa_src(s, y['item'], 4)
                     cy = recon_cum(i, s, y) if n <= upto else X('0', 0)
                     if tr_ is None or fv is None or cy is None:
@@ -2358,7 +3334,7 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
         s = J['blk']
         rr = GSCHED.get((i, s))
         rx = ro_x(i, s)
-        if rx is None or not re.search(r'영업권 상각 \d+개월$', J['memo'] or ''):
+        if rx is None or not re.search(r'영업권 상각 [\d.]+개월$', J['memo'] or ''):
             return {}
         if rr is not None:
             x = (ref(PPAt, rr, 9) * rx).rnd()
@@ -2373,7 +3349,7 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             F1 = D_(Ps[i]['fy_start']) - _dt.timedelta(days=1)
             a_ = ACQ[s]
             gfc = ref(PPAt, a_['nci'] + 1, 3) / ref(PPAt, a_['rate'], 4)
-            cm = X(f'MIN({life.f},{_mb_x(ast, _date_f(F1), half_x.f)})', g.get('cum_m', 0))
+            cm = X(f'MIN({life.f},{_am_x(ast, _date_f(F1), half_x.f)})', g.get('cum_m', 0))
             x = (gfc * cm / life * rx).rnd()
             x = X(x.f, float('nan')) if not g else X(x.f, r0(gfc.v * g.get('cum_m', 0) / life.v * rx.v))
         out = {}
@@ -2384,38 +3360,36 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                 out[id(Ln)] = x
         return out
 
-    def eq_open_x(i, s, a):
-        """첫 기간 재구성 기초 자본(기능통화 부호 금액) = 기준일 잔액 - 당기 배당(이익잉여금)."""
-        b = bal_x(s, a, i)
-        if b is None:
-            b = X('0', 0)
-        if a == RE_:
-            rows_ = [rr for rr, row in SR('SDV') if _ival(row[0]) == i + 1 and _s(row[1]) == s and not _s(row[7])]
-            if rows_:
-                dv = xsum([ref(names['SDV'], rr, 4) for rr in rows_])
-                if co[s].get('foreign'):
-                    dv = dv / rate_x(i, s, 'ra')
-                b = b - dv
-        return b
-
     def tr_x(i, s):
         """종속기업 이익잉여금 직접 변동(대변 +) = 기말 이익잉여금 - 기초(직전 기간 마감후 또는 기초 취득일 자본) + 당기 배당."""
-        if co[s].get('foreign') or not (Ps[i].get('info', {}).get(s) or {}).get('dre'):
+        if not (Ps[i].get('info', {}).get(s) or {}).get('dre'):
             return None
         pi = prev_fy(i)
+        # 자본 내부 대체(결손보전 등)로 이익잉여금과 주고받은 금액은 직접 변동이 아니다(consol_entries.re_direct)
+        rc = [ref(AJt, Ln['r'], 5) if Ln['e']['amt'] > 0 else -ref(AJt, Ln['r'], 6) for Ln in LINES[i] if Ln['e']['blk'] == s and Ln['e']['sec'] == '당기' and Ln['e']['acct'] == RE_
+              and (Ln['e']['kind'] == '자본대체' or str(Ln['e'].get('sub') or '').startswith('자본 내부 대체'))]
+        if co[s].get('foreign'):
+            # 해외: 환산 working 이익잉여금 줄의 기말·기초 역사적 금액, 배당 표시통화
+            fr = [q_ for a_, q_ in ((FXB.get((i, s)) or {}).get('rows') or {}).items() if acc[a_]['type'] == '자본-이익잉여금']
+            if not fr:
+                return None
+            dv = [x_ for x_ in (ref(FXt, q_, 9) for q_ in fr) if x_.v == x_.v]
+            return xsum([ref(FXt, q_, 8) - ref(FXt, q_, 6) for q_ in fr] + dv + [-x_ for x_ in rc])
         res = [a_ for a_ in meta['acc_order'] if acc[a_]['type'] == '자본-이익잉여금']
         z = X('0', 0)
         cur = xsum([-(bal_x(s, a_, i) or z) for a_ in res])
         if pi is not None and s in Ps[pi]['tr']:
             pls = [a_ for a_ in meta['acc_order'] if acc[a_]['type'] in ('수익', '비용') and (s, a_, pi) in BAL]
             opn = xsum([-(bal_x(s, a_, pi) or z) for a_ in res]) - xsum([bal_x(s, a_, pi) for a_ in pls] or [z])
-        elif D_(co[s]['acq']) == D_(Ps[i]['fy_start']):
+        elif D_(co[s]['acq']) >= D_(Ps[i]['fy_start']):
             opn = xsum([-saq_x(s, a_) for a_ in res])
+        elif has_state(i, s):
+            opn = xsum([-(cst_x(f'subs|{s}|eq_hist|{a_}') or z) for a_ in res])
         else:
             return None
-        rows_ = [rr for rr, row in SR('SDV') if _ival(row[0]) == i + 1 and _s(row[1]) == s and not _s(row[7])]
+        rows_ = [rr for rr, row in SR('SDV') if _ival(row[0]) == i + 1 and _s(row[1]) == s and common_div(row)]
         dv = xsum([ref(names['SDV'], rr, 4) for rr in rows_]) if rows_ else z
-        return cur - opn + dv
+        return xsum([cur - opn + dv] + [-x_ for x_ in rc])
 
     def tr_tgt(i, s):
         """이익잉여금 직접 변동을 받는 비재분류 기타포괄손익 공시계정(감소가 가장 큰 계정), 없으면 None."""
@@ -2445,6 +3419,48 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             return {}
         out = {}
         fb = FXB.get((i, s))
+        m_ = re.search(r'\((\d{4}-\d{2}-\d{2})부터(?:, 비율 [\d.]+)?\)$', memo)
+        if m_ and co[s].get('foreign'):
+            # 해외 첫 기간 전 지분변동 구간: 구간 비지배율 x (구간 원화 증가 또는 원화 누적 변동 x 구간 비율, 구간 환산차이 증가)
+            fs_ = fx_seg(i, s)
+            if fs_ is None:
+                return {}
+            sg = fs_['sg']
+            j = next((k for k, g in enumerate(sg) if g['st'][0] == D_(m_.group(1))), None)
+            if j is None:
+                return {}
+            n = X('1', 1) - sg[j]['p']
+            ma = re.search(r'자본 변동\((.+)\) 중 비지배 몫', memo)
+            if ma:
+                a_ = ma.group(1)
+                sk = fs_['out'][j]['seg'].get(a_)
+                base = sk if sk is not None else (sg[j]['w1'] - sg[j]['w0']) * fs_['chg_k'].get(a_, X('0', 0))
+                x = -(n * base).rnd()
+                return {id(Ln): (-x if Ln['e']['acct'] == NCI_ else x) for Ln in J['lines']}
+            if '해외사업환산차이 중 비지배 몫' in memo:
+                cur = fs_['out'][j]['cta']
+                if cur is None:
+                    return {}
+                prev = fs_['out'][j - 1]['cta'] if j > 0 else X('0', 0)
+                y = (n * (cur - prev)).rnd()
+                return {id(Ln): (-y if Ln['e']['acct'] == CTA_ else y) for Ln in J['lines']}
+            return {}
+        if m_:
+            # 첫 기간 전 지분변동 구간: 그 구간 비지배율 x (구간 손익 비율 x 누적 변동, 또는 구간 상각 세후)
+            sg = segs(i, s)
+            j = next((k for k, g in enumerate(sg) if g['st'][0] == D_(m_.group(1))), None)
+            if j is None:
+                return {}
+            n = X('1', 1) - sg[j]['p']
+            ma = re.search(r'자본 변동\((.+)\) 중 비지배 몫', memo)
+            if ma:
+                a_ = ma.group(1)
+                x = -(n * (sg[j]['w1'] - sg[j]['w0']) * (eq_open_x(i, s, a_) - saq_x(s, a_))).rnd()
+            else:
+                ls = [L for L in LINES[i] if L['e']['blk'] == s and L['e']['sec'] == '개시' and L['e']['kind'] == 'PPA상각' and L['e']['acct'] == RE_
+                      and ((rseg_of(L['J']) or [None])[0] == j or (j == len(sg) - 1 and RETAX in (L['J']['memo'] or '')))]
+                x = (n * -xsum([lsx(L) for L in ls])).rnd()
+            return {id(Ln): (-x if Ln['e']['acct'] == NCI_ else x) for Ln in J['lines']}
         m_ = re.search(r'자본 변동\((.+)\) 중 비지배 몫$', memo)
         if m_:
             a = m_.group(1)
@@ -2487,7 +3503,7 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
     def d_upe(J, P, i, recon=False):
         """내부거래 유형자산 미실현이익: 처분이익 제거, 감가상각 실현, 이연법인세(매입회사 세율)."""
         memo = J['memo'] or ''
-        m_ = re.match(r'^(?:개시\(재구성\): )?(\S+) (\S+)에서 (\S+)로 ', memo)
+        m_ = re.match(r'^(?:개시\(재구성\): )?(\S+) (?:(\S+)에서 (\S+)로|판매 (\S+) 매입 (\S+)) ', memo)
         if not m_:
             return {}
         u = upe_x(m_.group(1), i)
@@ -2495,7 +3511,36 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             return {}
         _, row = UPR[m_.group(1)]
         asset, accum, dep, gain = _s(row[7]), _s(row[8]), _s(row[9]), _s(row[10])
+        a1_ = (_s(row[20]) if len(row) > 20 and _s(row[20]) else asset) if u.get('trd') else asset
         out = {}
+        if u.get('trd') and '미실현 차액 대체(' in memo:
+            rr_ = UPR[m_.group(1)][0]
+            amt = u['G'] + (u['c_k'] if 'c_k' in u and len(row) > 17 and hasattr(row[17], 'year') and _dd(row[17]) < u['trd'] else X('0', 0))
+            for Ln in J['lines']:
+                if Ln['e']['acct'] == asset and Ln['e']['amt'] > 0:
+                    out[id(Ln)] = amt
+                elif Ln['e']['acct'] == a1_ and Ln['e']['amt'] < 0:
+                    out[id(Ln)] = -amt
+            return out
+        if u.get('trd') and u['trd'] < D_(P['fy_start']):
+            asset = a1_          # 대체가 기초 전: 기초 재구성 줄은 대체 후 계정
+        give_ = None
+        if '연결 추가 조정 기초 재구성' in memo and not memo.endswith('비지배 배분') and 'd_o' in u:
+            uo_x = u['d_o'] + u['c_o'] - u['xc_o']
+            tx = (u['u_o'] * u['t']).rnd() - (u['u_ob'] * u['t']).rnd()
+            give_ = [(RE_, uo_x - tx), (A['DTA'], tx), (asset, -u['c_o']), (accum, u['xc_o'] - u['d_o'])]
+        elif '자본화 부대비용 연결 비용 처리' in memo and 'c_k' in u:
+            give_ = [(_s(row[16]), u['c_k']), (asset, -u['c_k'])]
+        elif '자본화 부대비용 상각 취소' in memo and 'xc_k' in u:
+            give_ = [(accum, u['xc_k'] - u['xc_o']), (dep, -(u['xc_k'] - u['xc_o']))]
+        elif '추가 상각' in memo and '연결 잔여 내용연수' in memo and 'd_k' in u:
+            give_ = [(dep, u['d_k'] - u['d_o']), (accum, -(u['d_k'] - u['d_o']))]
+        if give_ is not None:
+            for Ln in J['lines']:
+                hit = next((g_ for g_ in give_ if g_[0] == Ln['e']['acct'] and abs(g_[1].v - Ln['e']['amt']) <= 0.5), None)
+                if hit:
+                    out[id(Ln)] = hit[1]
+            return out
         if recon and '기초 누적(재구성)' in memo and not memo.endswith('비지배 배분'):
             tx = (u['u_o'] * u['t']).rnd()
             for Ln in J['lines']:
@@ -2506,7 +3551,7 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                     out[id(Ln)] = tx
                 elif a == asset and v < 0:
                     out[id(Ln)] = -u['G']
-                elif a == accum and v > 0:
+                elif a in (accum, asset) and v > 0:
                     out[id(Ln)] = u['x_o']
         elif '처분이익 제거' in memo:
             for Ln in J['lines']:
@@ -2516,13 +3561,21 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                 elif a == asset and v < 0:
                     out[id(Ln)] = -u['G']
         elif '감가상각 실현' in memo:
-            x = u['x_k'] - u['x_o']
+            x = u['x_m'] - u['x_o']
             for Ln in J['lines']:
                 a, v = Ln['e']['acct'], Ln['e']['amt']
                 if a == accum and v > 0:
                     out[id(Ln)] = x
                 elif a == dep and v < 0:
                     out[id(Ln)] = -x
+        elif '상각 자산 외부 처분(' in memo:
+            dep_ = '비상각 자산' not in memo
+            x = u['G'] if dep_ else u['x_k'] - u['x_o']
+            give_ = [(asset, x), (accum, -u['x_m']), (gain, -(u['G'] - u['x_m']))] if dep_ else [(asset, x), (gain, -x)]
+            for Ln in J['lines']:
+                hit = next((g_ for g_ in give_ if g_[0] == Ln['e']['acct'] and g_[1].v == Ln['e']['amt']), None)
+                if hit:
+                    out[id(Ln)] = hit[1]
         elif memo.endswith('미실현이익 이연법인세'):
             d = (u['u_k'] * u['t']).rnd() - (u['u_o'] * u['t']).rnd()
             for Ln in J['lines']:
@@ -2606,24 +3659,46 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
         """투자 일시적차이 이연법인세: 기타포괄손익 세효과 = 근거 셀, 나머지(목표 - 기초 + 세효과)는 법인세비용."""
         s = J['blk']
         rr = OBB.get((i, s))
+        if rr is not None and J['sec'] == '당기' and '이연법인세 표시: ' in (J['memo'] or ''):
+            # 표시 계정 재분류: 지배기업 순액이 자산이면 잔액 전부, 부채면 0 이 되도록 이연법인세자산 계정을 맞춘다
+            cur = xsum([lsx(L) for L in LINES[i] if L['e']['blk'] == s and L['e']['kind'] == J['kind'] and L['e']['acct'] == A['DTA']
+                        and L['J'] is not J] or [X('0', 0)])
+            x = (ref(DTt, rr, 23) if J['memo'].endswith('자산') else X('0', 0)) - cur
+            return {id(Ln): (x if Ln['e']['acct'] == A['DTA'] else -x) for Ln in J['lines']}
         if rr is None or J['sec'] != '당기' or '(장부금액' not in (J['memo'] or ''):
             return {}
         c0 = 13
-        tgt, op, q = ref(DTt, rr, c0 + 10), ref(DTt, rr, c0 + 11), ref(DTt, rr, c0 + 13)
-        if q.v != q.v:
-            q = X('0', 0)
-        out = {}
-        ls = J['lines']
-        for n, Ln in enumerate(ls):
-            sub = Ln['e']['sub'] or ''
+        tgt, op, rt = ref(DTt, rr, c0 + 10), ref(DTt, rr, c0 + 11), ref(DTt, rr, c0 + 9)
+        n = neff_x(s, i) or nci_x(s, i)
+        out, qs, prev = {}, [], None
+        for Ln in eng_order(J):
+            sub, a_ = Ln['e']['sub'] or '', Ln['e']['acct']
             if sub == '기타포괄손익 변동분 세효과':
+                if a_ == CTA_:
+                    q = ref(DTt, rr, c0 + 13)
+                else:
+                    o_ = eq_was_x(i, s, a_)
+                    if o_ is None or n is None:
+                        return {}
+                    dl = eq_now_x(i, s, a_) - o_
+                    q = (rt * -(dl - (n * dl).rnd())).rnd()
                 out[id(Ln)] = q
-                if n + 1 < len(ls) and ls[n + 1]['e']['acct'] == A['DTL']:
-                    out[id(ls[n + 1])] = -q
-            elif sub.startswith('세율') and Ln['e']['acct'] == A['DTL']:
-                out[id(Ln)] = tgt - op + q
-            elif Ln['e']['acct'] == A['TAX']:
-                out[id(Ln)] = -(tgt - op + q)
+                qs.append(Ln)
+                prev = Ln
+            elif sub.startswith('기타포괄손익 인식분 세율 변동') and a_ != A['DTL']:
+                # 전에 기타포괄손익으로 인식한 세효과 x (새 세율 / 종전 세율 - 1)
+                r_0 = cst_x(f'subs|{s}|ob_rt') if prev_fy(i) is None else None
+                r_0 = r_0 or tax_row(s, i, 4) or (cox(s, 17) if filled('SCO', CO_ROW[s], 17) else co_tax(meta['parent']))
+                q0 = aj_lines([L for L in LINES[i] if L['e']['blk'] == s and L['e']['kind'] == J['kind'] and L['e']['sec'] == '개시' and L['e']['acct'] == a_])
+                out[id(Ln)] = (q0 * rt / r_0).rnd() - q0
+                qs.append(Ln)
+                prev = Ln
+            elif prev is not None and a_ == A['DTL']:
+                out[id(Ln)] = -lsx(prev)
+                prev = None
+            elif a_ in (A['DTL'], A['TAX']):
+                x = xsum([tgt - op] + [lsx(L) for L in qs])
+                out[id(Ln)] = x if a_ == A['DTL'] else -x
         return out
 
     def d_ev(J, P, i):
@@ -2643,31 +3718,14 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
 
         def oci_re(a_):
             """기타포괄손익누계 지배 몫 재귀속 = ROUND((지분율 후 - 전) x (기초 + 손익 비율 x (기말 - 기초))), 100% 사후 누계."""
-            if a_ == CTA_ and co[s].get('foreign'):
-                if any(e_['blk'] == s and e_.get('oci') == 'FVD' for e_ in P['entries']):
-                    return None
-                cur = TRC.get((i, s, CTA_))
-                if not cur:
-                    return None
-                en = ref(FXt, cur[0], 6)
-                if acq_in:
-                    o_ = z
-                elif pi is not None and TRC.get((pi, s, CTA_)):
-                    o_ = ref(FXt, TRC[(pi, s, CTA_)][0], 6)
-                else:
-                    o_ = cta_open_x(i, s)
-                    if o_ is None:
-                        return None
-            elif not co[s].get('foreign'):
-                en = (bal_x(s, a_, i) or z) - saq_x(s, a_)
-                if acq_in:
-                    o_ = z
-                elif pi is not None and s in Ps[pi]['tr']:
-                    o_ = (bal_x(s, a_, pi) or z) - saq_x(s, a_)
-                else:
-                    return None
-            else:
+            if a_ == CTA_ and any(e_['blk'] == s and e_.get('oci') == 'FVD' for e_ in P['entries']):
                 return None
+            en, o_ = eq_now_x(i, s, a_), eq_was_x(i, s, a_)
+            if o_ is None:
+                return None
+            if a_ != CTA_:
+                h_ = (saq_x(s, a_) * rate_x(i, s, 'acq')).rnd() if co[s].get('foreign') else saq_x(s, a_)
+                en, o_ = en - h_, (z if acq_in else o_ - h_)
             return ((cv(6) - cv(5)) * (o_ + cv(11) * (en - o_))).rnd()
         ors = [Ln for Ln in J['lines'] if (Ln['e']['sub'] or '').startswith('기타포괄손익누계 지배 몫 재귀속')]
         ovs = {id(Ln): oci_re(Ln['e']['acct']) for Ln in ors}
@@ -2679,15 +3737,23 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                     out[id(Ln)] = ovs[id(Ln)]
             elif sub == '기타포괄손익누계 재귀속' and rtot is not None:
                 out[id(Ln)] = -rtot
-            elif sub == '종속기업 자본 변동 제거' and not co[s].get('foreign'):
-                a_ = Ln['e']['acct']
-                if acq_in:
-                    o_ = saq_x(s, a_)
-                elif pi is not None and s in Ps[pi]['tr']:
-                    o_ = bal_x(s, a_, pi) or z
-                else:
-                    continue
-                out[id(Ln)] = -((bal_x(s, a_, i) or z) - o_)
+            elif sub == '종속기업 자본 변동 제거':
+                o_ = eq_was_x(i, s, Ln['e']['acct'])
+                if o_ is not None:
+                    out[id(Ln)] = -(eq_now_x(i, s, Ln['e']['acct']) - o_)
+            elif sub.startswith('자본 내부 대체(결손보전 등)'):
+                out[id(Ln)] = xsum([-lsx(L) for L in J['lines'] if (L['e']['sub'] or '') == '종속기업 자본 변동 제거']
+                                   + [x_ for x_ in (ref(NCIt, r_, 19) for _, r_ in EVB[(i, s)]) if x_.v == x_.v])
+            elif '증자 신주발행비 중 지배기업 납입분' in sub:
+                q_ = next((r2 for r2, _ in ev_rows(s, D_(m_.group(1)), D_(m_.group(1)), ('ISSUE',))), None)
+                ic_ = cell_x('SEV', q_, ICOST_COL + 1) if q_ else z
+                ic_ = X(f'ABS({ic_.f})', abs(ic_.v))
+                out[id(Ln)] = (ic_ * -cv(15) / (cv(19) + ic_)).rnd() if sub.startswith('지분율 변동') else (-cv(15) - cv(6) * cv(19)).rnd()
+            elif sub.startswith('신주발행비') and '비지배 귀속' in sub:
+                c_ = next((L for L in J['lines'] if '증자 신주발행비 중 지배기업 납입분' in (L['e']['sub'] or '')), None)
+                if c_ is not None:
+                    y = ((X('1', 1) - cv(5)) * lsx(c_)).rnd()
+                    out[id(Ln)] = y if (Ln['e']['acct'] == NCI_ and '대체' not in sub) else -y
             elif sub.startswith('비지배지분 조정 =') and ors:
                 if rtot is not None:
                     out[id(Ln)] = -cv(14) + rtot
@@ -2703,9 +3769,135 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                 # 제거액 = 이벤트일 장부금액(기초 + 취득 - 이벤트 전 상각) - (ROUND(제거 후 영업권) - ROUND(제거 후 누적 상각))
                 g_ = GSCHED[(i, s)]
                 pv = lambda c_: ref(PPAt, g_, c_)
-                book = aj_sumifs(i, dict(O=s, D=A['GW'], S='개시')) + aj_sumifs(i, dict(O=s, D=A['GW'], S='취득시점')) - pv(15)
+                book = aj_cells(i, dict(O=s, D=A['GW'], S='개시')) + aj_cells(i, dict(O=s, D=A['GW'], S='취득시점')) - pv(15)
                 kq = ref(names['SEV'], gsplit[(i, s)][0], 5) / ref(names['SEV'], gsplit[(i, s)][0], 4)
                 out[id(Ln)] = -(book - (pv(3).rnd() - (pv(9) + kq * pv(14)).rnd()))
+        cap_lines(J, i, out)
+        return out
+    is_cap = lambda L: L['e']['kind'] == '지분변동' and (L['e']['sub'] or '').startswith(('자본거래 차액(', '연결자본잉여금 부족분'))
+
+    def cap_lines(J, i, out):
+        """자본거래 차액 = 같은 이벤트(적요) 다른 줄 합계의 반대. 한 해에 이벤트가 여럿이면 차액 줄이 따로 떨어진 분개로 나온다.
+        계정이 둘이면(연결자본잉여금 잔액까지 차감, 부족분 연결자본조정) 첫 계정 줄은 그 계정의 직전 잔액 전부."""
+        mine = [L for L in J['lines'] if is_cap(L)]
+        if not mine:
+            return
+        grp = sorted([L for L in LINES[i] if L['e']['blk'] == J['blk'] and L['e']['sec'] == J['sec'] and L['J']['memo'] == J['memo']
+                      and L['e']['kind'] == '지분변동'], key=lambda L: eo[id(L['e'])])
+        caps_, rest_ = [L for L in grp if is_cap(L)], [L for L in grp if not is_cap(L)]
+        for L in mine:
+            if len(caps_) == 1:
+                if rest_ and L['J'] is not rest_[0]['J']:
+                    out[id(L)] = -xsum([lsx(q_) for q_ in rest_])
+            elif L is caps_[0]:
+                prior = [q_ for q_ in LINES[i] if q_['e']['kind'] == '지분변동' and q_['e']['acct'] == L['e']['acct']
+                         and (q_['e']['sec'] == '개시' and J['sec'] != '개시' or q_['e']['sec'] == J['sec'] and eo[id(q_['e'])] < eo[id(L['e'])])]
+                if prior:
+                    out[id(L)] = -xsum([lsx(q_) for q_ in prior])
+            elif rest_ and L['J'] is not rest_[0]['J']:
+                out[id(L)] = -xsum([lsx(q_) for q_ in rest_]) - lsx(caps_[0])
+
+    def d_ev_open(J, P, i):
+        """재구성 지분변동(첫 기간 전, 국내): 이벤트일 순자산 = 취득일 자본 + 손익 비율 x 누적 변동 + 자본 변동 + 공정가치 차액 순액."""
+        s, out = J['blk'], {}
+        m_ = re.search(r'\((\d{4}-\d{2}-\d{2})\)', J['memo'] or '')
+        if m_ and co[s].get('foreign'):
+            return d_ev_open_fx(J, P, i, m_)
+        sg = segs(i, s) if m_ and not co[s].get('foreign') else []
+        cand = [k for k, g in enumerate(sg) if g['ev'] and _dd(g['ev'][1][1]) == D_(m_.group(1))]
+        if not cand:
+            return {}
+        j = cand[min(nth(J, lambda J2: J2['kind'] == '지분변동' and m_.group(0) in (J2['memo'] or '')), len(cand) - 1)]
+        sv, z = names['SEV'], X('0', 0)
+        chg = lambda a_: eq_open_x(i, s, a_) - saq_x(s, a_)
+        kx = lambda g: ev_k(*g['ev'])
+        cash_x = lambda g: cell_x('SEV', g['ev'][0], 6) if CASH_SIGN[ev_type(g['ev'][1])] > 0 else -cell_x('SEV', g['ev'][0], 6)
+        dinv = []
+        for g in sg[:j + 1]:
+            rr, typ = g['ev'][0], ev_type(g['ev'][1])
+            if filled('SEV', rr, 11):
+                dv = ref(sv, rr, 11)
+            elif typ == 'SELL' and filled('SEV', rr, 33):
+                dv = (ref(sv, rr, 33) - cash_x(g)).rnd()
+            elif typ == 'SELL':
+                p0, p1 = ref(sv, rr, 4), ref(sv, rr, 5)
+                dv = -(xsum([cox(s, 9)] + dinv) * (p0 - p1) / p0).rnd()
+            else:
+                dv = -cash_x(g)
+            dinv.append(dv)
+        rr = sg[j]['ev'][0]
+        p0, p1 = ref(sv, rr, 4), ref(sv, rr, 5)
+        aq = list(dict.fromkeys(q_ for _, q_ in AQ_ROWS.get(s, [])))
+        rv = [a_ for a_ in eq_accts if acc[a_]['type'] in ('자본-이익잉여금', '자본-OCI누계') and ((s, a_, i) in BAL or a_ == RE_ or a_ in aq)]
+        its = meta['ppa'].get(s, [])
+        pac = {x_['acct'] for x_ in its} | {x_['accum'] for x_ in its if x_['accum']} | ({A['DTL']} if its else set())
+        fl = [L for L in LINES[i] if L['e']['blk'] == s and L['e']['sec'] == '개시' and L['e']['acct'] in pac
+              and (L['e']['kind'] == '투자자본상계' or (L['e']['kind'] == 'PPA상각' and (rseg_of(L['J']) or [99])[0] <= j))]
+        nae = -xsum([saq_x(s, a_) for a_ in aq] or [z]) + sg[j]['w1'] * -xsum([chg(a_) for a_ in rv]) \
+            + xsum([kx(g) for g in sg[:j]] + [lsx(L) for L in fl] or [z])
+        for Ln in J['lines']:
+            sub, a_ = Ln['e']['sub'] or '', Ln['e']['acct']
+            if sub == '종속기업 자본 변동 제거':
+                out[id(Ln)] = -chg(a_)
+            elif sub == '지배기업 장부 투자주식 변동 제거':
+                out[id(Ln)] = -dinv[j].rnd()
+            elif sub.startswith('지배기업 장부 처분손익 제거'):
+                out[id(Ln)] = (cash_x(sg[j]) + dinv[j]).rnd()
+            elif sub.startswith('비지배지분 조정 ='):
+                kk = kx(sg[j])
+                out[id(Ln)] = -((X('1', 1) - p1) * (nae + kk) - (X('1', 1) - p0) * nae).rnd()
+            elif sub == '기타포괄손익누계 지배 몫 재귀속':
+                out[id(Ln)] = ((p1 - p0) * sg[j]['w1'] * chg(a_)).rnd()
+        cap_lines(J, i, out)
+        return out
+
+    def d_ev_open_fx(J, P, i, m_):
+        """재구성 지분변동(첫 기간 전, 해외): 이벤트일 순자산(기능통화) x 이벤트일 환율, 자본 변동 원화 = 순자산 변동액 x 이벤트일 환율,
+        환산차이 누계 재귀속 = (지분율 후 - 전) x 이벤트일 환산차이 누계."""
+        s, out = J['blk'], {}
+        fs_ = fx_seg(i, s)
+        if fs_ is None:
+            return {}
+        sg = fs_['sg']
+        cand = [k for k, g in enumerate(sg) if g['ev'] and _dd(g['ev'][1][1]) == D_(m_.group(1))]
+        if not cand:
+            return {}
+        j = cand[min(nth(J, lambda J2: J2['kind'] == '지분변동' and m_.group(0) in (J2['memo'] or '')), len(cand) - 1)]
+        sv = names['SEV']
+        cash_x = lambda g: cell_x('SEV', g['ev'][0], 6) if CASH_SIGN[ev_type(g['ev'][1])] > 0 else -cell_x('SEV', g['ev'][0], 6)
+        fb = FXB.get((i, s))
+        dinv = []
+        for g in sg[:j + 1]:
+            rr, typ = g['ev'][0], ev_type(g['ev'][1])
+            if filled('SEV', rr, 11):
+                dv = ref(sv, rr, 11)
+            elif typ == 'SELL' and filled('SEV', rr, 33):
+                dv = (ref(sv, rr, 33) - cash_x(g)).rnd()
+            elif typ == 'SELL':
+                p0, p1 = ref(sv, rr, 4), ref(sv, rr, 5)
+                dv = -(xsum([cox(s, 9)] + dinv) * (p0 - p1) / p0).rnd()
+            else:
+                dv = -cash_x(g)
+            dinv.append(dv)
+        rr = sg[j]['ev'][0]
+        p0, p1 = ref(sv, rr, 4), ref(sv, rr, 5)
+        o = fs_['out'][j]
+        nae = o['nafc'] * o['Re']
+        for Ln in J['lines']:
+            sub, a_ = Ln['e']['sub'] or '', Ln['e']['acct']
+            if sub == '종속기업 자본 변동 제거' and a_ in fb['rows']:
+                out[id(Ln)] = -(ref(FXt, fb['rows'][a_], 8) - (saq_x(s, a_) * rate_x(i, s, 'acq')).rnd())
+            elif sub == '지배기업 장부 투자주식 변동 제거':
+                out[id(Ln)] = -dinv[j].rnd()
+            elif sub.startswith('지배기업 장부 처분손익 제거'):
+                out[id(Ln)] = (cash_x(sg[j]) + dinv[j]).rnd()
+            elif sub.startswith('비지배지분 조정 ='):
+                out[id(Ln)] = -((X('1', 1) - p1) * (nae + o['kk']) - (X('1', 1) - p0) * nae).rnd()
+            elif sub == '기타포괄손익누계 지배 몫 재귀속' and a_ in o['cum_a']:
+                out[id(Ln)] = ((p1 - p0) * o['cum_a'][a_]).rnd()
+            elif sub == '해외사업환산차이 누계 지배 몫 재귀속(이벤트일)':
+                out[id(Ln)] = ((p1 - p0) * o['cta']).rnd()
+        cap_lines(J, i, out)
         return out
 
     def ev_row(s, typ):
@@ -2721,7 +3913,7 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
         else:
             tech = bal_x(s, TECH, i)
         lr, lrow = ev_row(s, '지배력상실')
-        agg = lambda a: aj_sumifs(i, dict(O=s, D=a, S='<>처분'))
+        agg = lambda a: aj_cells(i, dict(O=s, D=a, S='<>처분'))
         out = {}
         for Ln in J['lines']:
             e = Ln['e']
@@ -2807,8 +3999,11 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
 
     def d_fx_open(J, P, i):
         return d_fx(J, P, i, recon=True)
-    RECON = {'미실현유형자산': lambda J, P, i: d_upe(J, P, i, recon=True), '투자자본상계': d_acq, 'PPA상각': d_ppa_open, '영업권상각': d_gwa_open, '비지배지분': d_nci_open, '환산': d_fx_open, '단계취득': d_step}
-    DER = {'외부차이이연법인세': d_ob, '지분법': d_eqm, '미실현유형자산': d_upe, '영업권상각': d_gwa, '환산': d_fx, '내부거래': d_ic, '배당': d_div, '미실현재고': d_ui, 'PPA상각': d_ppa, '비지배지분': d_nci, '투자자본상계': d_acq,
+    RECON = {**{k_: d_ict for k_ in ICT}, '미실현재고': d_ui_open, '취득관련원가': d_acx, '자본대체': d_recl, '별도손상환원': d_sep, '지분변동': d_ev_open,
+             '영업권손상': d_imp_open, '외부차이이연법인세': d_ob_open,
+             '미실현유형자산': lambda J, P, i: d_upe(J, P, i, recon=True), '투자자본상계': d_acq, 'PPA상각': d_ppa_open, '영업권상각': d_gwa_open, '비지배지분': d_nci_open, '환산': d_fx_open, '단계취득': d_step}
+    DER = {**{k_: d_ict for k_ in ICT}, '수기조정': d_man, '취득관련원가': d_acx, '영업권손상': d_imp, '자본대체': d_recl, '별도손상환원': d_sep,
+           '법인세상계표시': d_net, '외부차이이연법인세': d_ob, '지분법': d_eqm, '미실현유형자산': d_upe, '영업권상각': d_gwa, '환산': d_fx, '내부거래': d_ic, '배당': d_div, '미실현재고': d_ui, 'PPA상각': d_ppa, '비지배지분': d_nci, '투자자본상계': d_acq,
            '지분변동': d_ev, '처분': d_disp, '단계취득': d_step}
     # --- 쓰기
     for it_ in plan:
@@ -2857,6 +4052,11 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             der = d_eqw(J, P, i)
         elif J['sec'] == '개시' and prev_fy(i) is not None:
             der = d_open(J, P, i)
+            if J['kind'] in ICT:
+                # 전기말 이월 합계와 다른 줄은 당기 입력의 기초 금액으로
+                alt = d_ict(J, P, i)
+                der = {id(Ln): (der.get(id(Ln)) if der.get(id(Ln)) is not None and abs(der[id(Ln)].v - Ln['e']['amt']) <= 0.5
+                                else alt.get(id(Ln))) for Ln in J['lines']}
         elif J['sec'] == '개시' and CARR and all((Ln['e']['sub'] or '') == '전기말 연결조정 이월' for Ln in J['lines']):
             der = d_carry(J, P, i)
         elif J['sec'] == '개시':
@@ -2967,7 +4167,11 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
     for rr, row in SR('SCF'):
         CFS.setdefault((_s(row[0]), _ival(row[1])), []).append((rr, row))
     CFI = {}
+    CFX = {}            # 기간 -> CF내부거래 환율변동효과 행(M20)
     for rr, row in SR('SCFI'):
+        if _s(row[2]) == '환율변동효과':
+            CFX.setdefault(_ival(row[0]), []).append(rr)
+            continue
         CFI.setdefault((_ival(row[0]), _s(row[3])), []).append((rr, row))
     cash_d = meta['cash_disc']
     divx = {}
@@ -2990,6 +4194,7 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
         s0 = r
         nc = len(cos)
         seen_item = set()
+        evt_src = []
         rax = {c: (rate_x(i, c, 'ra') if co[c].get('foreign') and c != meta['parent'] else X('1', 1)) for c in cos}
         # 연결범위 변동 근거: 연결태그 행(종속취득대가·종속처분대가·지분거래)은 제 줄에서 빼고, 순현금흐름 줄에 대가 + 취득 현금(- 처분 현금)
         n_ln = len(cf['lines'])
@@ -3001,15 +4206,17 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
         evs_ = [c for c in cos[1:] if any(F0 <= _dd(row[1]) <= d1 and _s(row[2]) not in ('지배력상실', '단계취득') for _, row in EVR.get(c, []))]
         org = {}
         tot = {'acq': [], 'disp': [], 'eq': []}
+        paid = {}                 # (acq|disp, 회사) -> [(구분, 금액)]: 대상회사별 연결태그 줄
         for c in cos:
             for rr, row in CFS.get((c, i + 1), []):
                 tg, tgt = _s(row[6]), _s(row[7])
                 kind = None
                 if tg == '종속취득대가':
-                    sub_ = tgt if tgt in acqs else next((x_ for x_ in acqs if x_ not in {_s(q[7]) for _, q in CFS.get((c, i + 1), [])}), None)
+                    named = {_s(q[7]) for _, q in CFS.get((c, i + 1), []) if _s(q[6]) == tg}
+                    sub_ = tgt if tgt in acqs else None if tgt else next((x_ for x_ in acqs if x_ not in named), None)
                     kind = 'acq' if sub_ else None
                 elif tg == '종속처분대가' and (tgt in disps or (not tgt and disps)):
-                    kind = 'disp'
+                    kind, sub_ = 'disp', tgt or disps[0]
                 elif tg == '지분거래' and c == meta['parent'] and (tgt in evs_ or (not tgt and evs_)):
                     kind = 'eq'
                 if kind is None:
@@ -3017,20 +4224,33 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                 v = (ref(names['SCF'], rr, 6) * rax[c]).rnd()
                 org.setdefault((_s(row[2]), _s(row[3]), _s(row[4])), []).append(-v)
                 tot[kind].append(v)
+                if kind != 'eq':
+                    paid.setdefault((kind, sub_), []).append((_s(row[3]), v))
         cpos = {c: 4 + j for j, c in enumerate(cos)}
         acash = xsum([X(f'{CL(cpos[c])}{o_row}', cf['open_cos'].get(c, 0)) for c in acqs])
-        dcash = xsum([X(f'{CL(cpos[c])}{b_row}', cf['close_cos'].get(c, 0)) for c in disps])
-        tcand = []
-        if tot['acq']:
-            tcand.append(xsum(tot['acq']) + acash)
-        if tot['disp']:
-            tcand.append(xsum(tot['disp']) - dcash)
+        # 순현금흐름 줄(구분별) = 대상회사별 대가 + 취득 현금(- 처분 현금) + 투자주식에 자본화된 취득관련원가(영업활동으로 옮긴 몫)
+        net = {}
+        for kind, subs_, row_, vals_, sg in (('acq', acqs, o_row, cf['open_cos'], 1), ('disp', disps, b_row, cf['close_cos'], -1)):
+            for c in subs_:
+                cash = X(f'{CL(cpos[c])}{row_}', vals_.get(c, 0))
+                ps_ = paid.get((kind, c)) or [('연결범위변동', None)]
+                for n_, (g_, v) in enumerate(ps_):
+                    parts = ([v] if v is not None else []) + ([cash if sg > 0 else -cash] if n_ == 0 else [])
+                    if kind == 'acq' and n_ == 0 and v is not None and (P['info'][c].get('acq_cost')) and acx_x(c) is not None:
+                        parts.append(acx_paid(c) or acx_x(c))
+                    net.setdefault(g_, {}).setdefault(kind, []).extend(parts)
+        eqt = []
         if tot['eq']:
-            tcand.append(xsum(tot['eq']))
-        if len(tcand) > 1:
-            tcand += [tcand[0] + tcand[1]] + ([tcand[0] + tcand[2], tcand[1] + tcand[2], tcand[0] + tcand[1] + tcand[2]] if len(tcand) > 2 else [])
+            eqt.append(xsum(tot['eq']))
+            if EVKS.get(i):
+                eqt.append(xsum(tot['eq']) - xsum([ref(NCIt, rr_, 15) for rr_ in EVKS[i]]))     # 자본 변동 이벤트 납입분은 내부거래 제거
+
+        def scope_cands(ln):
+            by = net.get(ln['grp'], {}) if ln['act'] == '투자' else {}
+            one = [xsum(v) for v in by.values()] + ([xsum([x_ for v in by.values() for x_ in v])] if len(by) > 1 else [])
+            return [X('0', 0)] + one + eqt + [a_ + b_ for a_ in one for b_ in eqt]
         divs_ = [ref(names['SDV'], rr, 5) for rr, row in SR('SDV') if _ival(row[0]) == i + 1 and _s(row[1]) in cos[1:]
-                 and (_s(row[2]) == meta['parent'] or _s(row[2]) in cos) and not _s(row[7])]
+                 and (_s(row[2]) == meta['parent'] or _s(row[2]) in cos) and common_div(row)]
         dvx = xsum(divs_) if divs_ else None
         for li, ln in enumerate(cf['lines']):
             w.put(r, 1, ln['act'])
@@ -3041,6 +4261,9 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                          and _s(row[2]) != '기초현금']
                 rows_ = [x_ for x_ in rows_ if _s(x_[1][2]) == ln['act']] or rows_
                 x = xsum([(ref(names['SCF'], rr, 6) * rax[c]).rnd() for rr, _ in rows_]) if rows_ and rax[c] is not None else None
+                if (cf['cos'].get(c) or {}).get('ni_tr') is not None and len(rows_) == 1 and (i, c) in pl_ni_cell \
+                        and '당기순이익' in (_s(rows_[0][1][6]), _s(rows_[0][1][4])):
+                    x = pl_ni_cell[(i, c)]      # 해외 종속기업 당기순이익 줄 = 정산표 손익계산서 그 회사 환산 순이익(끝전은 환율변동효과)
                 fput(w, r, 4 + j, x, ln['cos'].get(c, 0), '미완 working: 회사 현금흐름', num=True, fill=F_CALC)
             w.put(r, 4 + nc, f'=SUM({CL(4)}{r}:{CL(3 + nc)}{r})', num=True, val=ln['sum'])
             # 내부거래 제거: CF내부거래 입력 + 종속기업 배당 지배 수취분(조정분개 배당 줄)
@@ -3049,6 +4272,22 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             if EVKS.get(i):
                 evc = xsum([ref(NCIt, rr_, 15) for rr_ in EVKS[i]])       # 자본 변동 이벤트 지배기업 납입(수취 +)
                 cands += [ex + evc, ex - evc]
+                # 해외 종속기업 증자·감자: 회사 줄(평균환율)을 거래일 환율로 바로잡는다
+                for j, c in enumerate(cos):
+                    if not co[c].get('foreign'):
+                        continue
+                    tagr = [rr for rr, row in CFS.get((c, i + 1), []) if _s(row[6]) == '지분거래']
+                    evr = [(rr, row) for rr, row in EVR.get(c, []) if F0 <= _dd(row[1]) <= d1 and ev_type(row) in CAPITAL and filled('SEV', rr, 8) and _s(row[6]).upper() == 'Y']
+                    if not tagr or not evr or ln['item'] != _s(dict(CFS[(c, i + 1)])[tagr[0]][4]):
+                        continue
+                    kf = lambda rr: cell_x('SEV', rr, 8)
+                    rw = xsum([kf(rr) * (ref(names['SEV'], rr, 9) if filled('SEV', rr, 9) else rax[c]) for rr, _ in evr]) / xsum([kf(rr) for rr, _ in evr])
+                    dl_ = (xsum([ref(names['SCF'], rr, 6) for rr in tagr]) * rw).rnd() - X(f'{CL(4 + j)}{r}', ln['cos'].get(c, 0))
+                    if abs(dl_.v) > 0.5:
+                        hit_ = next((x_ + dl_ for x_ in cands if abs(x_.v + dl_.v - ln['elim']) <= 0.5), None)
+                        if hit_ is not None:
+                            cands.append(hit_)
+                            evt_src.append(dl_)
             fput(w, r, 5 + nc, next((x_ for x_ in cands if abs(x_.v - ln['elim']) <= 0.5), None), ln['elim'],
                  '미완 working: 내부 현금흐름 제거', num=True, fill=F_CALC)
             # 손익조정 상쇄: 조정분개 손익 줄 중 현금흐름 구분이 이 항목인 금액, 당기순이익 줄은 조정분개 손익 합계의 반대
@@ -3058,9 +4297,11 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                 if ln['grp'] == '당기순이익' or ln['item'] == '당기순이익':
                     px = px - aj_sumifs(i, dict(A='PL'))
                 seen_item.add(ln['item'])
+                if ln['item'] == '취득관련원가 미지급분':
+                    px = xsum([acx_x(c) - acx_paid(c) for c in acqs if P['info'][c].get('acq_cost') and acx_x(c) is not None and acx_paid(c) is not None])
             fput(w, r, 6 + nc, px, ln['plx'], '미완 working: 손익조정 상쇄', num=True, fill=F_CALC)
             base_ = xsum(org.get((ln['act'], ln['grp'], ln['item']), []))
-            sx_ = next((base_ + t_ for t_ in [X('0', 0)] + tcand if abs(base_.v + t_.v - ln['scope']) <= 0.5), None)
+            sx_ = next((base_ + t_ for t_ in scope_cands(ln) if abs(base_.v + t_.v - ln['scope']) <= 0.5), None)
             fput(w, r, 7 + nc, sx_, ln['scope'], '미완 working: 연결범위 변동 현금', num=True, fill=F_CALC)
             w.put(r, 8 + nc, f'=SUM({CL(4 + nc)}{r}:{CL(7 + nc)}{r})', num=True, exp=ln['cons'])
             CFL[(i, li)] = r
@@ -3102,7 +4343,11 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             cc = CL(4 + j)
             w.put(r, 4 + j, f'={cc}{brow}-{cc}{orow}-{cc}{fr}', num=True, fill=F_CALC, val=cf['fx_cos'].get(c, 0))
         w.put(r, 4 + nc, f'=SUM({CL(4)}{r}:{CL(3 + nc)}{r})', num=True, val=cf['fx'])
-        w.put(r, 8 + nc, f'={CL(4 + nc)}{r}', num=True, exp=cf['fx'])
+        fxe_ = [ref(names['SCFI'], rr, 5).rnd() for rr in CFX.get(i + 1, [])]
+        if evt_src or fxe_:
+            xx_ = -xsum(list(evt_src or []) + fxe_)
+            w.put(r, 5 + nc, '=' + xx_.f, num=True, fill=F_CALC, val=xx_.v)
+        w.put(r, 8 + nc, f'={CL(4 + nc)}{r}+{CL(5 + nc)}{r}', num=True, exp=cf['fx'])
         CFL[('fx', i)] = r
         r += 1
         w.put(r, 3, '기말 현금', bold=True)
@@ -3219,7 +4464,87 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                                                                if tr_tgt(i, s_) and (Ps[i].get('info', {}).get(s_) or {}).get('dre')] or [X('0', 0)])
                  for i in range(nP)}
 
+    def oci_src_x(i, d, accs):
+        """첫 기간 지배 몫 기타포괄손익(공시계정 d)을 원천별로 더한다: 지배기업 변동(기초를 알 때), 종속기업 변동, 당기 조정분개
+        (지분변동 재귀속, 단계취득·처분 이익잉여금 대체 제외). 지배기업 기초를 모르면 엔진과 같이 지배기업 변동은 0."""
+        parts = []
+        known = any(k_.startswith('parent_eq|') for k_ in CSTR)
+        for a_ in accs:
+            if known:
+                parts.append((cst_x(f'parent_eq|{a_}') or X('0', 0)) - (bal_x(meta['parent'], a_, i) or X('0', 0)))
+            for s_ in Ps[i]['scope'][1:]:
+                if not Ps[i]['tr'].get(s_, {}).get('fc', {}).get(a_) and not (a_ == CTA_ and co[s_].get('foreign')) \
+                        and cst_x(f'subs|{s_}|eq_hist|{a_}') is None:
+                    continue
+                o_ = X('0', 0) if D_(co[s_]['acq']) >= D_(Ps[i]['fy_start']) else eq_was_x(i, s_, a_)
+                if o_ is None:
+                    return None
+                parts += [o_, -eq_now_x(i, s_, a_)]
+            parts.append(-aj_sumifs(i, dict(D=a_, S='<>개시')))
+            for cr in (dict(V='EQTX'), dict(V='STEP_TR'), dict(S='처분', V='<>RECYCLE')):
+                x_ = aj_sumifs(i, {'D': a_, 'S': '<>개시', **cr})
+                if abs(x_.v) > 0.004:
+                    parts.append(x_)
+        return xsum([x_ for x_ in parts if x_.f not in ('0', '-0')] or [X('0', 0)])
+
+    def oci_nr_x(i):
+        """비지배 몫 기타포괄손익 중 재분류되지 않는 항목: 비지배지분 분개의 그 계정 줄 + 이익잉여금 대체의 비지배 몫."""
+        accs = [a_ for a_ in meta['acc_order'] if acc[a_]['type'] == '자본-OCI누계' and not meta['disc_cls'].get(acc[a_]['disc'], {}).get('recycle', True)]
+        tr_ = [s_ for s_ in Ps[i]['scope'][1:] if tr_tgt(i, s_) and (Ps[i].get('info', {}).get(s_) or {}).get('dre')]
+        return xsum([aj_sumifs(i, dict(D=a_, M='비지배지분', S='<>개시')) for a_ in accs]
+                    + [-aj_sumifs(i, dict(O=s_, D=NCI_, Q='TR')) for s_ in tr_])
+
+    peq_type = lambda a_: acc.get(a_, {}).get('type', '')
+
+    def peq_x(i, d, oci):
+        """지배기업자본변동 시트 중 이익잉여금과 다른 자본 사이 대체의 이익잉여금 증가액. oci: 상대가 기타포괄손익누계(공시계정 d, 공란 = 전부), 아니면 자본-기타."""
+        out = []
+        for rr, row in SR('SPEQ'):
+            if _ival(row[0]) != i + 1:
+                continue
+            a_, b_ = _s(row[2]), _s(row[3])
+            for q_, sg in ((a_, 1), (b_, -1)):
+                oth = b_ if sg > 0 else a_
+                if peq_type(oth) == '자본-이익잉여금' and peq_type(q_) == ('자본-OCI누계' if oci else '자본-기타') and (d is None or acc[q_]['disc'] == d):
+                    x_ = ref(names['SPEQ'], rr, 5)
+                    out.append(x_ if sg > 0 else -x_)
+        return xsum(out) if out else None
+
+    def re_direct_x(i):
+        """지배기업 이익잉여금 직접 변동(증가 +): 전기말과 당기말 마감전 잔액 차이 + 지배기업 배당 - 지분법이익잉여금변동."""
+        pi, z, out = prev_fy(i), X('0', 0), []
+        for a_ in meta['acc_order']:
+            if peq_type(a_) != '자본-이익잉여금':
+                continue
+            was = bal_x(meta['parent'], a_, pi) if pi is not None else cst_x(f'parent_eq|{a_}')
+            now = bal_x(meta['parent'], a_, i)
+            out += [x_ for x_ in (was, -now if now is not None else None) if x_ is not None]
+        if pi is not None:
+            out += [bal_x(meta['parent'], a_, pi) for a_ in meta['acc_order'] if is_pl(a_) and (meta['parent'], a_, pi) in BAL]     # 전기 순이익 마감
+        out += [ref(names['SDV'], rr, 4) for rr, row in SR('SDV') if _s(row[1]) == meta['parent'] and _ival(row[0]) == i + 1]
+        for s_ in Ps[i]['scope'][1:]:
+            a_, b_ = eqw_x(s_, i, 9), eqw_x(s_, i, 10)
+            if a_ is not None and b_ is not None:
+                out.append(a_ - b_)
+        return xsum(out) if out else z
+
+    def pick(eng, base, adds):
+        """base 또는 base 에 자동 판정 대체 금액을 더한 식 중 엔진 값과 같은 것."""
+        base = base if base is not None else X('0', 0)
+        return next((x_ for x_ in [base] + [base + y for y in adds] if x_.v == x_.v and abs(x_.v - eng) <= 0.5), base)
+
     def oci_item_x(i, d, part):
+        x = oci_item0_x(i, d, part)
+        if x is None or part != 'gen':
+            return x
+        y = peq_x(i, d, True)
+        if y is not None:
+            return x + y
+        if any(_ival(row[0]) == i + 1 for _, row in SR('SPEQ')) or not any((Ps[i]['fs']['ce']['mv'].get('transfer') or {}).values()):
+            return x
+        return pick(Ps[i]['fs']['ci']['oci'].get(d, {}).get('gen', 0), x, [re_direct_x(i)])
+
+    def oci_item0_x(i, d, part):
         """지배 몫 기타포괄손익(공시계정 d): 직전 기간이 같은 실행에 있으면 연결 누계 변동에서 비지배·대체 몫을 뺀 값."""
         pi = prev_fy(i)
         n = wk_disc.get(('BS', d))
@@ -3233,12 +4558,15 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
         if pi is None and Ps[i]['fs']['ce'].get('src') == '이월' and 'SOEQ' in IN:
             # 첫 기간, 개시자본 이월: 기초 = 개시자본 연결 기타포괄손익누계(공시계정)
             base = wk_x('BS', i, n) - (xsum([ref(names['SOEQ'], rr, 3) for rr in soeq]) if soeq else X('0', 0))
+        elif pi is None and Ps[i]['fs']['ce'].get('src') == '이월' and any(k_.startswith('cons_eq|') for k_ in CSTR):
+            # 첫 기간, 전기 이월 상태: 기초 = 전기말 연결 기타포괄손익누계(공시계정)
+            base = wk_x('BS', i, n) - (cst_x(f'cons_eq|{d}') or X('0', 0))
         elif pi is None:
             # 첫 기간: 기초 = 해외 종속기업 재구성 기초 환산차이 + 개시 조정분개(환산차이 계정만 있는 공시계정)
-            pre = [s_ for s_ in Ps[i]['scope'] if s_ == meta['parent'] or D_(co[s_]['acq']) < D_(Ps[i]['fy_start'])]
-            if any(acc[a_]['disc'] == d and a_ != CTA_ and Ps[i]['tr'].get(s_, {}).get('fc', {}).get(a_)
-                   for a_ in meta['acc_order'] for s_ in pre):
-                return None
+            if any(a_ != CTA_ for a_ in accs):
+                x = oci_src_x(i, d, accs)
+                trs = [own_tr_x(i, s_) for s_ in Ps[i]['scope'][1:] if tr_tgt(i, s_) == d and (Ps[i].get('info', {}).get(s_) or {}).get('dre')]
+                return None if x is None or any(x_ is None for x_ in trs) else xsum([x, rcy] + trs) if rcy.v else xsum([x] + trs)
             ops = [cta_open_x(i, s_) for s_ in Ps[i]['scope'][1:] if co[s_].get('foreign') and D_(co[s_]['acq']) < D_(Ps[i]['fy_start'])]
             if any(x_ is None for x_ in ops):
                 return None
@@ -3246,7 +4574,8 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
         else:
             base = wk_x('BS', i, n) - wk_x('BS', pi, n)
         # 기타포괄손익 밖 변동(지분변동 재귀속, 단계취득·처분 이익잉여금 대체)과 재분류조정은 지배 몫 발생액에서 뺀다
-        exc = [aj_sumifs(i, dict(D=a_, V=t_)) for a_ in accs for t_ in ('EQTX', 'STEP_TR')] \
+        # 첫 기간 개시분개의 재귀속 줄(해외 첫 기간 전 지분변동 재구성)은 기초 잔액에 이미 들어 있어 발생액에서 빼지 않는다
+        exc = [aj_sumifs(i, dict(D=a_, V=t_) | (dict(S='<>개시') if pi is None else {})) for a_ in accs for t_ in ('EQTX', 'STEP_TR')] \
             + [aj_sumifs(i, dict(D=a_, S='처분', V='<>RECYCLE')) for a_ in accs]
         exc = [x_ for x_ in exc if abs(x_.v) > 0.004]
         base = base + rcy + xsum(exc) if exc else base + rcy
@@ -3286,7 +4615,8 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
             for i, P in enumerate(Ps):
                 g_ = P['fs']['ci'].get('oci_nci_grp')
                 one = g_ is None or not g_.get('noreclass' if flag else 'reclass')
-                fput(w, r, dc.d(i), nci_oci_x[i] if one and (flag or g_ is not None) else None, nci_part(P, flag),
+                nx_ = nci_oci_x[i] if one and (flag or g_ is not None) else oci_nr_x(i) if not flag else nci_oci_x[i] - oci_nr_x(i)
+                fput(w, r, dc.d(i), nx_, nci_part(P, flag),
                      '미완 공시: 기타포괄손익 비지배 몫', num=True)
             item_rows.append(r)
             nci_rows.append(r)
@@ -3365,6 +4695,21 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
     cls_of = (Ps[-1]['fs'].get('form') or {}).get('cls', {}) if fixed else {}
     col_discs = {c: ([d for d, g in cls_of.items() if g == c] if fixed else [c]) for c, _ in cols}
     div_par = [rr for rr, row in SR('SDV') if _s(row[1]) == meta['parent']]
+    def cap_src_x(i, d):
+        """자본 구성 공시계정 d 의 당기 변동(대변 +): 지배기업 열 + 종속기업 열 + 당기 조정분개."""
+        pi, z = prev_fy(i), X('0', 0)
+        parts = []
+        for a_ in [a_ for a_ in meta['acc_order'] if acc[a_]['disc'] == d and acc[a_]['type'].startswith('자본') and a_ != NCI_]:
+            now = bal_x(meta['parent'], a_, i)
+            was = bal_x(meta['parent'], a_, pi) if pi is not None else cst_x(f'parent_eq|{a_}')
+            parts += [was if was is not None else z, -now if now is not None else z]
+            for s_ in Ps[i]['scope'][1:]:
+                o_ = z if D_(co[s_]['acq']) >= D_(Ps[i]['fy_start']) else eq_was_x(i, s_, a_)
+                n_ = eq_now_x(i, s_, a_)
+                parts += [o_, -n_] if o_ is not None else [X('0', float('nan'))]
+            parts.append(-aj_sumifs(i, dict(D=a_, S='<>개시')))
+        return xsum([x_ for x_ in parts if x_.f not in ('0', '-0')] or [z])
+    re_accts = [a_ for a_ in meta['acc_order'] if acc[a_]['disc'] == re_d and acc[a_]['type'].startswith('자본') and a_ != NCI_]
     for i, P in enumerate(Ps):
         ce = P['fs']['ce']
         if fixed:
@@ -3406,6 +4751,9 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                                   else ce['close'].get(c, 0) - sum(vv[2].get(c, 0) for vv in rows_[1:]))
                         elif bref:
                             x = X(f'{BSN}!{bref}', vals[c])
+                        elif n_mv and not (P['fs']['form']['ce']['close'] if fixed else ce['close']).get(c, 0):
+                            # 기말 잔액이 0 이라 재무상태표 줄이 없는 자본 항목: 기초 = 0 - 변동
+                            x = X(f'-SUM({CL(2 + j)}{r + 1}:{CL(2 + j)}{r + n_mv})', -sum(vv[2].get(c, 0) for vv in rows_[1:]))
                 elif key == 'ni' and re_d in col_discs[c] and own_ni_x[i] is not None:
                     x = own_ni_x[i]
                 elif key == 'oci':
@@ -3418,7 +4766,37 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                     trs = [(s_, tr_tgt(i, s_)) for s_ in P['scope'][1:] if (P.get('info', {}).get(s_) or {}).get('dre')]
                     trs = [(s_, t_) for s_, t_ in trs if (t_ is not None) == (key == 'transfer')]
                     xs = [(own_tr_x(i, s_), t_ in col_discs[c]) for s_, t_ in trs if t_ in col_discs[c] or re_d in col_discs[c]]
+                    if key == 'other' and re_d in col_discs[c]:
+                        # 이익잉여금에 직접 넣은 당기 수기조정
+                        xs += [(aj_sumifs(i, dict(D=a_, M='수기조정', S='<>개시')), True) for a_ in re_accts
+                               if any(L_['e']['acct'] == a_ and L_['e']['kind'] == '수기조정' for L_ in LINES[i])]
+                    caps_ = [d for d in col_discs[c] if d in (ce.get('capital_discs') or [])] if key == 'other' else []
+                    rest_r = [q_ for q_ in range(r0_, end_r) if q_ != r]
+                    col_v = {r0_ + n_: vv[2].get(c, 0) for n_, vv in enumerate(rows_)}
+                    open_rev = pi is None and ce.get('src') == '역산'    # 기초가 이 열의 변동을 다시 참조한다
+                    if caps_ and (open_rev or all(d in (ce.get('capital_checked') or []) for d in caps_)):
+                        # 원천별 변동 합계에서 이 열의 다른 변동 줄을 뺀다(기말 잔액을 쓰지 않으므로 기말 차이 검증이 살아 있다)
+                        oth_ = [X(f'{CL(2 + j)}{q_}', col_v[q_]) for q_ in rest_r if q_ != r0_ and col_v[q_]]
+                        x_ = xsum([cap_src_x(i, d) for d in caps_])
+                        xs.append((x_ - xsum(oth_) if oth_ else x_, False))
+                    elif caps_:
+                        # 원천 기초를 모르는 자본 구성: 기말 - 기초 - 다른 변동(엔진도 잔여로 계산)
+                        bref = bs_cells.get((('grp', c), i)) if fixed else bs_cells.get((c, i))
+                        seg_ = [(r0_, r - 1), (r + 1, end_r - 1)]
+                        if bref:
+                            f_ = ''.join(f'-SUM({CL(2 + j)}{p_}:{CL(2 + j)}{q_})' for p_, q_ in seg_ if p_ <= q_)
+                            cl_ = P['fs']['form']['ce']['close'].get(c, 0) if fixed else ce['close'].get(c, 0)
+                            xs = [(X(f'{BSN}!{bref}{f_}', cl_ - sum(col_v[q_] for q_ in rest_r)), False)]
+                    pq = []
+                    if re_d in col_discs[c]:
+                        pq = [peq_x(i, None, key == 'transfer')]
+                    elif key == 'transfer':
+                        pq = [-y_ for y_ in (peq_x(i, d, True) for d in col_discs[c]) if y_ is not None]
+                    xs += [(y_, False) for y_ in pq if y_ is not None and not caps_]
                     x = None if (not xs or any(x_ is None for x_, _ in xs)) else xsum([-x_ if ng else x_ for x_, ng in xs])
+                    if not any(_ival(row[0]) == i + 1 for _, row in SR('SPEQ')) and not caps_ and vals[c]:
+                        rd_ = re_direct_x(i)
+                        x = pick(vals[c], x, [rd_, -rd_])
                 elif key == 'eqtx':
                     accs = [a_ for a_ in meta['acc_order'] if acc[a_]['disc'] in col_discs[c] and acc[a_]['type'].startswith('자본')]
                     x = -xsum([aj_sumifs(i, dict(D=a_, M='지분변동', S='당기')) for a_ in accs])
@@ -4111,7 +5489,7 @@ def render(result_json, verify_json, out_path, expect_out=None, inp=None):
                     c.number_format = 'yyyy-mm-dd'
                 if isinstance(v, (int, float)) and not isinstance(v, bool) and ws.title not in _BK.src:
                     _BK.cat.setdefault((ws.title, c.coordinate), '미분류')
-        _fit_amount_widths(ws, exp_at)
+        _fit_amount_widths(ws, {**_BK.val, **exp_at})
         _fit_header_widths(ws)
     for ws in wb.worksheets:
         _print_setup(ws, ptitle.get(ws.title), plast.get(ws.title))

@@ -11,7 +11,8 @@ run 순서 (어느 단계든 실패하면 엑셀을 만들지 않는다)
   2. 엔진 계산 (consol_engine), 결과 <작업>/result.json
   3. 검증 게이트 verify_consol.py (별도 프로세스), exit 0 이어야 다음 단계
   4. 엑셀 렌더 (consol_render) + 문서 속성 제거
-  5. 렌더 게이트: LibreOffice 또는 Windows Excel(consol_recalc)로 재계산한 수식 값이 엔진 값과 같은지 대조 (render_check)
+  5. 렌더 게이트: LibreOffice 또는 Windows Excel(consol_recalc)로 재계산한 수식 값이 엔진 값과 같은지 대조 (render_check).
+     실패하면 원인별 건수(값 불일치, 수식 오류, 원천 밖 상수와 범주, 열 너비, 재계산 미실시)를 낸다
   6. 다음 연도 개시용 연결이월 JSON 을 <작업>/연결이월_<회계연도말>.json 으로 저장
 """
 import os
@@ -37,6 +38,14 @@ def meta_of(m):
                 acc={a: m.acc[a] for a in m.acc_order}, acc_order=m.acc_order,
                 co={c: {k: (v.isoformat() if hasattr(v, 'isoformat') else v) for k, v in m.co[c].items()} for c in m.order},
                 disc_cls=m.disc_cls, ppa={s: m.ppa[s] for s in m.subs})
+    if m.am_unit != '월':
+        meta['amort_unit'] = m.am_unit
+    if m.tax_k:
+        meta['tax_k'] = {f'{s}|{k}': v for (s, k), v in m.tax_k.items()}
+    if any(m.peq):
+        meta['peq'] = m.peq
+    if m.net.get('dt') or m.net.get('cta') or m.net.get('ctl'):
+        meta['tax_net'] = m.net
     pol = getattr(m, 'policy', None)
     if pol is not None and pol.explicit:
         # 적용기준 공란(K-IFRS)이고 덮어쓰기가 없으면 싣지 않는다: 기준선 결과 JSON 해시 유지
@@ -53,6 +62,9 @@ def meta_of(m):
         meta['pref'] = dict(half=m.half, fvq=consol_policy.pref_nonqual_fair_value(m.policy), denom=consol_policy.pref_denominator(m.policy),
                             subs={s: dict(pref=x['pref'], others=x['others']) for s, x in m.pref.items() if x['pref'] or x['others']},
                             per={f'{s}|{k}': v for (s, k), v in m.pref_per.items()})
+    if getattr(m, 'confirmed', None):
+        # 확정연결 시트(V44 대사 원천). 시트가 있는 실행만
+        meta['confirmed'] = dict(rows=m.confirmed, mat=(m.conf_mat if m.conf_mat is not None else m.tol), mat_src='설정' if m.conf_mat is not None else '허용오차')
     return meta
 
 
@@ -85,7 +97,7 @@ def run(inp, out, work, recalc=True):
         rc = render_check.check(out, os.path.join(work, 'render_expect.json'), work)
         print('render_check exit', rc)
         if rc != 0:
-            print('렌더 게이트 FAIL: 수식 재계산 값이 엔진과 다름. 산출 엑셀을 쓰지 말 것')
+            print(f'렌더 게이트 FAIL: {render_check.fail_text()}. 산출 엑셀을 쓰지 말 것')
             return 1
     for d, st in states.items():
         p = os.path.join(work, f'연결이월_{d.isoformat()}.json')

@@ -3,6 +3,7 @@
 
 consol_render 가 남긴 render_expect.json = [(시트, 셀, 엔진 값)] 목록을 하나도 빠짐없이 본다.
 재계산 엔진이 없으면 exit 3 (렌더 게이트 미실시, 엑셀을 쓰기 전에 Excel 에서 재계산 확인 필요). 재계산 실패는 exit 2.
+실패 문구는 원인별 건수로 낸다(FAILS, fail_text): 값 불일치, 수식 오류, 원천 밖 상수(범주), 열 너비, 문서 흔적, 금지 글자, 재계산 미실시.
 
 산출 엑셀 서식 점검(같은 게이트, 하나라도 있으면 exit 1)
   - 글자 셀의 화살표(->, =>, 유니코드 화살표), em-dash·en-dash, 이모지 0
@@ -31,14 +32,25 @@ import consol_recalc  # noqa: E402
 ERR_VALUES = ('#REF', '#VALUE', '#NAME', '#DIV', '#N/A', '#NUM', '#NULL', '#SPILL', '#CALC')
 
 
+FAILS = []          # 마지막 check 의 실패 원인 [문구]. 비어 있으면 통과
+
+
+def fail_text():
+    """마지막 check 실패 원인 한 줄. 통과면 빈 문자열."""
+    return ', '.join(FAILS)
+
+
 def check(xlsx, expect_json, work):
+    del FAILS[:]
     work = os.path.abspath(work)
     try:
         calc = consol_recalc.recalc(xlsx, os.path.join(work, 'recalc'), profile_dir=os.path.join(work, 'lo_profile'))
     except consol_recalc.RecalcError as e:
+        FAILS.append(f'재계산 미실시(재계산 실패: {consol_recalc.LAST.get("backend")})')
         print(f'재계산 실패({consol_recalc.LAST.get("backend")}): {e}')
         return 2
     if calc is None:
+        FAILS.append('재계산 미실시(재계산 엔진 없음)')
         print(f'재계산 엔진 없음({consol_recalc.backend()[1]}): 렌더 게이트 미실시')
         return 3
     wb = openpyxl.load_workbook(calc, data_only=True)
@@ -67,7 +79,13 @@ def check(xlsx, expect_json, work):
     print(f'렌더 게이트: 기대값 {len(exp)}셀 대조, 불일치 {bad}, 수식 오류 {errs}, '
           f'화살표·대시·이모지 {sty["glyph"]}, 작성 프로그램 흔적 {sty["trace"]}, #### 위험 {sty["hash"]}, '
           f'원천 밖 숫자 상수 {cst["total"]}(금액 미완 {cst["amount"]}, 기록 {cst["record"]}), 허용 목록 밖 {cst["bad"]}')
-    return 1 if (bad or errs or sty['glyph'] or sty['trace'] or sty['hash'] or cst['bad']) else 0
+    out_cat = ', '.join(f'{k} {n}' for k, n in sorted((cst.get('by') or {}).items(), key=lambda x: -x[1]) if not k.startswith(CONST_ALLOWED))
+    for n, msg in ((bad, f'값 불일치 {bad}건(엔진 값과 다름)'), (errs, f'수식 오류 {errs}건'), (cst['bad'], f'원천 밖 상수 {cst["bad"]}건({out_cat})'),
+                   (sty['hash'], f'열 너비 {sty["hash"]}건(#### 표시 위험)'), (sty['trace'], f'작성 프로그램 흔적 {sty["trace"]}건'),
+                   (sty['glyph'], f'화살표·대시·이모지 {sty["glyph"]}건')):
+        if n:
+            FAILS.append(msg)
+    return 1 if FAILS else 0
 
 
 CONST_ALLOWED = ('엔진 독립 재계산: ', '가정 칸: ')

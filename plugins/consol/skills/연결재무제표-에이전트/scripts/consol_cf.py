@@ -15,6 +15,8 @@ import consol_structure
 from consol_common import r0, PL
 
 ACTS = ('영업', '투자', '재무')
+FX_ACT = '환율변동효과'
+ACQ_UNPAID = '취득관련원가 미지급분'
 
 
 def _prior_cash(m, P, code):
@@ -84,6 +86,7 @@ def build_cf(m, P, cons):
             close_fc = sum(v for a, v in m.bal[code][k].items() if m.acc[a]['disc'] == m.cash_disc)
         open_fc = sum(i['amt'] for i in items if i['act'] == '기초현금')
         flows = [i for i in items if i['act'] in ACTS]
+        fx_in = [i['amt'] for i in items if i['act'] == FX_ACT]      # 회사 현금흐름표의 환율변동효과(외화 현금 보유분, 기능통화)
         if not items:
             # CF 미제출 회사: 기초현금 = 전기말 재무상태표 현금(같은 실행의 직전 회계연도말 기준일), 현금 증감 전액을 기타 영업활동으로 가정
             # 당기순이익은 당기순이익 줄에 두어(V11 CF 당기순이익 = 연결 당기순이익) 나머지 증감만 기타 줄에 둔다
@@ -103,8 +106,15 @@ def build_cf(m, P, cons):
         rc = T['rc']
         tot_fc = 0
         tot = 0
+        # 해외 종속기업 당기순이익 줄: 손익계산서는 줄마다 환산하므로 한 금액으로 환산한 순이익과 끝전이 다르다.
+        # 회사 현금흐름표 당기순이익 줄이 하나이고 기능통화 순이익과 같으면 환산 순이익(T ni)을 쓰고 끝전은 그 회사 환율변동효과로 간다
+        ni_rows = [i for i in flows if i['tag'] == '당기순이익' or i['item'] == '당기순이익']
+        ni_tr = None
+        if (code != m.parent and c['foreign'] and len(ni_rows) == 1 and abs(ni_rows[0]['amt'] - T['ni_fc']) < 0.5
+                and T['ni'] != r0(ni_rows[0]['amt'] * ra)):
+            ni_tr = ni_rows[0]
         for i in flows:
-            x = r0(i['amt'] * ra)
+            x = T['ni'] if i is ni_tr else r0(i['amt'] * ra)
             kk = key_of(act_of(i['act'], i['item'], i['tag'], code), i['grp'], i['item'])
             col[kk][code] = col[kk].get(code, 0) + x
             if i['tag'] in ('종속취득대가', '종속처분대가'):
@@ -117,9 +127,12 @@ def build_cf(m, P, cons):
         cl = r0(close_fc * rc)
         openings[code], closes[code] = o, cl
         fxs[code] = cl - o - tot
-        co_rows[code] = dict(open_fc=open_fc, flows_fc=tot_fc, close_fc=close_fc, diff_fc=open_fc + tot_fc - close_fc,
-                             open=o, flows=tot, fx=fxs[code], close=cl, ni_item=sum(r0(i['amt'] * ra) for i in flows if i['tag'] == '당기순이익' or i['item'] == '당기순이익'),
-                             ni=T['ni'], r_open=r_open, ra=ra, rc=rc)
+        co_rows[code] = dict(open_fc=open_fc, flows_fc=tot_fc, close_fc=close_fc, diff_fc=open_fc + tot_fc + sum(fx_in) - close_fc,
+                             open=o, flows=tot, fx=fxs[code], close=cl,
+                             ni_item=sum((T['ni'] if i is ni_tr else r0(i['amt'] * ra)) for i in ni_rows),
+                             ni=T['ni'], r_open=r_open, ra=ra, rc=rc) | ({'fx_fc': sum(fx_in)} if fx_in else {})
+        if ni_tr is not None:
+            co_rows[code]['ni_tr'] = T['ni'] - r0(ni_tr['amt'] * ra)     # 환산 순이익 - 한 금액 환산(끝전, 환율변동효과에 반영)
     if ni_key is None:
         ni_key = key_of('영업', '당기순이익', '당기순이익')
     elim = {}       # key: 금액 (내부거래 제거)
@@ -133,7 +146,12 @@ def build_cf(m, P, cons):
     def put(d, key, v):
         d[key] = d.get(key, 0) + v
     # 2) 내부거래
+    fx_elim = 0     # CF내부거래 활동 '환율변동효과' 행: 내부 현금 이동을 양쪽 다른 환율로 환산한 차이를 환율변동효과에서 제거(M20)
     for r in m.cfint[k]:
+        if r['act'] == FX_ACT:
+            fx_elim -= r0(r['amt'])
+            notes.append(('REVIEW', f'CF내부거래: {r["co"]} 환율변동효과 {-r0(r["amt"]):,.0f} 조정({r["memo"]}). 내부 현금 이동 양쪽 환산 차이인지 검토 부탁드립니다'))
+            continue
         kk = find((act_of(r['act'], r['item']) if r['act'] else None), r['item'], r['co'])
         if kk is None:
             kk = key_of(r['act'] or '영업', '내부거래', r['item'])
@@ -217,8 +235,23 @@ def build_cf(m, P, cons):
             ac = P.info[s].get('acq_cost', 0)
             if ac:
                 # 자본화된 취득관련원가(U15): 연결 비용이므로 영업활동 유출. 지배기업 취득대가 줄(투자)에서 빼 당기순이익 줄에 남긴다
-                if tagged:
+                paid = P.info[s].get('acq_cost_paid')
+                if tagged and paid is not None:
+                    # 현금 지급액만 투자에서 빼고, 미지급분은 당기순이익에 든 비용을 비현금 조정으로 되돌린다
+                    put(scope, key_of('투자', tagged[0][0][1], name), paid)
+                    if ac - paid:
+                        put(plx, key_of('영업', '연결조정', ACQ_UNPAID), ac - paid)
+                    notes.append(('INFO', f'CF: {s} 자본화 취득관련원가 {ac:,.0f} 중 지급액 {paid:,.0f} 을 투자활동 취득대가에서 영업활동으로 재분류, '
+                                  f'미지급 {ac - paid:,.0f} 은 영업활동 비현금 조정. 다음 회계연도 지급분은 영업활동 현금흐름'))
+                elif tagged:
                     put(scope, key_of('투자', tagged[0][0][1], name), ac)
+                    parts = m.acqx[s]['parts']
+                    cash = parts.get('현금', 0) if parts else c['cons']
+                    imp = -sum(v for _, v in tagged) - cash
+                    if abs(imp - ac) > max(m.tol, 1):
+                        notes.append(('REVIEW', f'CF: {s} 취득관련원가 {ac:,.0f} 을 모두 지급한 것으로 보아 영업활동으로 옮겼습니다. 취득대가 현금 유출 '
+                                      f'{-sum(v for _, v in tagged):,.0f} 에서 현금 이전대가 {cash:,.0f} 를 빼면 {imp:,.0f} 입니다. 미지급분이 있으면 취득대가 시트 '
+                                      '현금 지급액 칸에 실제 지급액을 넣어 주십시오'))
                     notes.append(('INFO', f'CF: {s} 자본화 취득관련원가 {ac:,.0f} 을 투자활동 취득대가에서 영업활동(당기순이익)으로 재분류'))
                 else:
                     put(plx, key_of('영업', '연결조정', m.acqx[s]['ac_acct']), ac)
@@ -248,13 +281,13 @@ def build_cf(m, P, cons):
     # 활동 순서로 정렬 (같은 활동 안에서는 처음 나온 순서)
     lines.sort(key=lambda x: (ACTS.index(x['act']) if x['act'] in ACTS else 9))
     opening = sum(openings.values())
-    fx = sum(fxs.values())
+    fx = sum(fxs.values()) + sum(((eqtx or {}).get('fx_evt') or {}).values()) + fx_elim
     flows = sum(x['cons'] for x in lines)
     closing = opening + open_adj + flows + fx
     bs_cash = sum(v for a, v in cons.items() if m.acc[a]['disc'] == m.cash_disc)
     out = dict(lines=lines, cos=co_rows, opening=opening, open_adj=open_adj, fx=fx, flows=flows, closing=closing, bs_cash=bs_cash,
                acts={a: sum(x['cons'] for x in lines if x['act'] == a) for a in ACTS}, ni_line=ni_key[2], notes=notes,
-               fx_cos=fxs, open_cos=openings, close_cos=closes) | ({'eqtx': eqtx} if eqtx is not None else {})
+               fx_cos=fxs, open_cos=openings, close_cos=closes) | ({'fx_elim': fx_elim} if fx_elim else {}) | ({'eqtx': eqtx} if eqtx is not None else {})
     if idt:
         # V20 원천: 정책 값, 목표 활동, 재분류한 회사 줄(같은 줄 내부 제거분은 자동 정합)
         out['idpol'] = dict(value=pol.values['cf_interest_dividend'], targets=idt, moved=[list(x) for x in moved],

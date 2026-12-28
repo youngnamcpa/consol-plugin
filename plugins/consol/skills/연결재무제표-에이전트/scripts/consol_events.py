@@ -140,6 +140,8 @@ def parse(raw, m):
                   dinv=(None if s_(r[10]) == '' else n_(r[10])), gain_acct=s_(r[11]), memo=s_(r[12]), row=i,
                   gain_in=(None if len(r) <= GAIN_COL or s_(r[GAIN_COL]) == '' else n_(r[GAIN_COL])),
                   icost=(None if len(r) <= ICOST_COL or s_(r[ICOST_COL]) == '' else abs(n_(r[ICOST_COL]))))
+        if typ == 'NOOP':
+            ev['noop_fc'] = abs(n_(r[7]))          # 무상감자·결손보전 금액(기능통화): 유상 증감자와 겹친 해의 대체 환율 가중치
         bad = []
         if not (0 < p0 <= 1 and 0 < p1 <= 1):
             bad.append('지분율 전후는 0 초과 1 이하')
@@ -278,20 +280,43 @@ def adjust_translation(P, s):
     ra = T['ra']
     ktot = sum(e['K_fc'] for e in caps)
     rw = sum(e['K_fc'] * (e['rate'] or ra) for e in caps) / ktot if ktot else ra
-    if abs(rw - ra) < EPS:
-        return
     O = P.info[s]['open']
     CTA = m.A['CTA']
+    # 같은 해 자본 내부 대체(무상감자·결손보전 등): 자본-기타 변동 중 유상 변동으로 설명되지 않는 금액 rf 가 이익잉여금 직접 변동과 같으면
+    # 양쪽을 같은 환율로 환산한다(순자산이 그대로인 대체라 환산차이가 생기지 않는다). 환율은 무상 자본변동 행의 이벤트일 환율, 없으면 평균환율
+    fc, o = T['fc'], O['fc']
+    caps_a = [a for a in dict.fromkeys(list(fc) + list(o)) if a in m.acc and m.acc[a]['type'] == '자본-기타']
+    rf = sum(fc.get(a, 0) - o.get(a, 0) for a in caps_a) + ktot
+    RE = m.A['RE']
+    d_re = fc.get(RE, 0) - o.get(RE, 0) - T['div_fc']
+    inner = abs(rf) >= 0.5 and abs(rf + d_re) <= 1
+    nn = [e for e in (getattr(m, 'ev_noop', None) or {}).get(s, []) if P.F <= e['date'] <= P.d and e['rate']]
+    wt = sum(e.get('noop_fc') or 0 for e in nn)
+    rn = (sum((e.get('noop_fc') or 0) * e['rate'] for e in nn) / wt if wt else nn[0]['rate']) if nn else ra
+    if abs(rw - ra) < EPS and not (inner and abs(rn - ra) >= EPS):
+        return
+    shift = {}
+    if inner:
+        big = max(caps_a, key=lambda a: (fc.get(a, 0) - o.get(a, 0)) * (1 if rf > 0 else -1))
+        shift = {big: r0(rf * (rn - rw)), RE: r0(d_re * rn) - r0(d_re * ra)}
+        P.info[s]['recl_fx'] = dict(fc=rf, rate=rn)
     rows = []
     for row in T['rows']:
         a, t, v, kind, r, x = row
         if t == '자본-기타' and a in T['eq_hist'] and v != O['fc'].get(a, 0):
-            nx = O['hist'].get(a, 0) + r0((v - O['fc'].get(a, 0)) * rw)
+            nx = O['hist'].get(a, 0) + r0((v - O['fc'].get(a, 0)) * rw) + shift.get(a, 0)
             dlt = nx - x
             T['krw'][a] = T['krw'].get(a, 0) + dlt
             T['eq_hist'][a] = nx
             T['cta'] -= dlt
             T['krw'][CTA] = T['krw'].get(CTA, 0) - dlt
+            row = (a, t, v, '역사적(이벤트일 환율)', nx / v if v else 0, nx)
+        elif a == RE and shift.get(RE) and a in T['eq_hist']:
+            nx = x + shift[RE]
+            T['krw'][a] = T['krw'].get(a, 0) + shift[RE]
+            T['eq_hist'][a] = nx
+            T['cta'] -= shift[RE]
+            T['krw'][CTA] = T['krw'].get(CTA, 0) - shift[RE]
             row = (a, t, v, '역사적(이벤트일 환율)', nx / v if v else 0, nx)
         rows.append(row)
     T['rows'] = [(a, t, v, kd, r, (T['cta'] if (a == CTA and kd == '환산차이') else x)) for a, t, v, kd, r, x in rows]
@@ -687,6 +712,7 @@ def cf_adjust(m, P, col, order, find, key_of, put, scope, elim, notes):
     if not X:
         return None
     out = dict(fin=0, internal=0, items=[], fin_item=CF_ITEM)
+    fxe = {}
     for s, x in X.items():
         cur = [e for e in x['cur']]
         if not cur:
@@ -719,7 +745,22 @@ def cf_adjust(m, P, col, order, find, key_of, put, scope, elim, notes):
                 notes.append(('REVIEW', f'CF: {s} 자본 변동 현금 항목(종속기업 연결태그 지분거래) 없음, 지배기업 납입·환급분 제거를 새 줄로 처리'))
             put(elim, kk, intl)
             out['internal'] += intl
+            c = m.co[s]
+            kt = sum(e['K_fc'] for e in cur if e['cash'] and e['type'] in CAPITAL)
+            if sub_tag and c['foreign'] and kt:
+                # 해외 종속기업 증자·감자 현금은 거래일 환율로 환산(K-IFRS 제1007호 문단 25, 26). 회사 줄은 평균환율이라 차이를 같은 줄에서 바로잡고
+                # 환율변동효과를 같은 금액 반대로 둔다
+                ra = P.tr[s]['ra']
+                rw = sum(e['K_fc'] * (e['rate'] or ra) for e in cur if e['cash'] and e['type'] in CAPITAL) / kt
+                fc = sum(i['amt'] for i in m.cf[s][P.k] if i['tag'] == CF_TAG)
+                dlt = r0(fc * rw) - sum(col[x][s] for x in sub_tag)
+                if dlt:
+                    put(elim, sub_tag[0], dlt)
+                    fxe[s] = -dlt
+                    notes.append(('INFO', f'CF: {s} 자본 변동 현금을 거래일 환율 {rw:,.4f} 로 환산(평균환율 {ra:,.4f} 대비 {dlt:,.0f}), 환율변동효과에서 같은 금액 조정'))
     out['items'] = sorted(set(out['items']))
+    if fxe:
+        out['fx_evt'] = fxe
     return out
 
 

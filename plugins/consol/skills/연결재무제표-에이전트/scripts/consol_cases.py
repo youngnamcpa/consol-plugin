@@ -56,10 +56,10 @@ WORKROOT = consol_paths.regress_dir()
 import expected_keys  # noqa: E402
 
 FILES = {'00': ('00_연결구조', ('설정', '회사', '취득시 자본', '공시계정', '지분법', '지분변동', '소유관계', '관계기업', '우선주', '우선주기간',
-                                '취득대가', '조건부대가')),
+                                '취득대가', '조건부대가', '지배기업자본변동')),
          '01': ('01_회사별', ('잔액', 'CF')),
-         '02': ('02_내부거래', ('채권채무', '수익비용', '미실현_재고', '미실현_유형자산', '배당', 'CF내부거래', '내부충당금', '내부사채', '내부리스')),
-         '03': ('03_PPA', ('PPA', 'PPA실현', '영업권손상', '측정기간조정')),
+         '02': ('02_내부거래', ('채권채무', '수익비용', '미실현_재고', '미실현_유형자산', '배당', 'CF내부거래', '내부충당금', '내부사채', '내부리스', '내부보증', '내부거래차이')),
+         '03': ('03_PPA', ('PPA', 'PPA실현', '영업권손상', '측정기간조정', '기간별세율')),
          '05': ('05_환율', ('환율', '자본환율')),
          '06': ('06_수기조정', ('수기조정',))}
 DATE_SET = tuple(f'기준일{k}' for k in range(1, 7))
@@ -138,14 +138,15 @@ def materialize(spec, folder):
                 for j, v in enumerate(row, 1):
                     ws.cell(i, j).value = _date(v) if j in dc else v
         wb.save(path)
-    rows = spec.get('개시자본') or []
-    if rows:
-        path = os.path.join(folder, '04_전기연결', '개시자본.xlsx')
-        wb = openpyxl.load_workbook(path)
-        for i, row in enumerate(rows, 2):
-            for j, v in enumerate(row, 1):
-                wb['개시자본'].cell(i, j).value = v
-        wb.save(path)
+    for sh in ('개시자본', '확정연결'):
+        rows = spec.get(sh) or []
+        if rows:
+            path = os.path.join(folder, '04_전기연결', '개시자본.xlsx')
+            wb = openpyxl.load_workbook(path)
+            for i, row in enumerate(rows, 2):
+                for j, v in enumerate(row, 1):
+                    wb[sh].cell(i, j).value = v
+            wb.save(path)
     for i, cj in enumerate(spec.get('연결이월') or []):
         with open(os.path.join(folder, '04_전기연결', f'연결이월_{i}.json'), 'w', encoding='utf-8') as fh:
             json.dump(cj, fh, ensure_ascii=False)

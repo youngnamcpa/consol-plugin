@@ -43,6 +43,9 @@
   V42 측정기간 조정(U15): 확정 영업권 = 잠정 - 지배 몫 x Σ 차액 변동 x (1 - 세율), 비지배지분 같은 식, 잠정·확정 금액 = 입력,
       확정일 전 기준일 비교표시 재작성 INFO, 전기 이월 잠정 금액 재작성 개시 영업권 대사
   V43 조건부대가(U15): 부채 분류 연결 부채 = 기말 공정가치, 평가손익 = 누적 차이 변동. 자본 분류 재측정 손익 0
+  V45 확정 연결재무제표 대사(04_전기연결 확정연결 시트가 있을 때): 확정 금액 - 엔진 재구성 금액 - 설명한 차이 가 중요성 금액(설정, 공란 = 허용오차)
+      이하. 넘으면 FAIL(입력이나 엔진이 반영하지 못한 사실이 있다는 신호). 설명한 차이가 있으면 사유와 함께 REVIEW.
+      엔진에만 있는 공시 줄(확정연결 시트에 같은 재무제표 줄이 있는 기준일)은 중요성 초과 시 REVIEW
 REVIEW·INFO 는 실패로 보지 않는다.
 
 usage: python verify_consol.py <result.json> [--report <out.json>] [--input <입력 폴더>]
@@ -140,6 +143,25 @@ def _months(a, b, half):
     n -= 1 if a.day > half else 0
     n -= 1 if b.day < half else 0
     return max(n, 0)
+
+
+def _am_months(a, b, half, unit='월'):
+    """영업권·공정가치 차액 상각 개월. 반월이면 매월 15일까지와 16일부터를 반 달씩 하나씩 센다(엔진과 다른 방식의 독립 계산)."""
+    if unit != '반월':
+        return _months(a, b, half)
+    import datetime as dt
+    if b < a:
+        return 0
+    n = 0
+    y, mth = a.year, a.month
+    nx = b + dt.timedelta(days=1)
+    while (y, mth) <= (nx.year, nx.month):
+        for d0, d1 in ((1, 15), (16, 31)):
+            begun = (y, mth, d1) >= (a.year, a.month, a.day)          # 시작일이 이 반월 안이거나 그 전
+            past = (nx.year, nx.month, nx.day) > (y, mth, d1) or (d0 == 16 and (nx.year, nx.month) > (y, mth))
+            n += 1 if begun and past else 0
+        y, mth = (y + 1, 1) if mth == 12 else (y, mth + 1)
+    return n / 2
 
 
 def _fv_rem_v(items, acq, end, half):
@@ -248,7 +270,7 @@ def v17(k, lab, P, meta, add):
             acq = dt.date(y, g['sm'], 1)
         disp = co.get('disp')
         end = dt.date.fromisoformat(disp[:10]) if (disp and 'disp' in P['info'][s]) else dt.date.fromisoformat(P['date'][:10])
-        cum = min(_months(acq, end, g['half']), g['life_m'])
+        cum = min(_am_months(acq, end, g['half'], g.get('unit', '월')), g['life_m'])
         if co['foreign']:
             net = round(g['gw_fc'] * (1 - cum / g['life_m']) * P['tr'][s]['rc'])
             tol = 2
@@ -276,7 +298,7 @@ def v21(k, lab, P, meta, add):
             add(k, 'V21', f'{lab} {s} PPA {x["item"]} 롤포워드(기초 + 취득 - 상각 - 실현 ± 환산 - 기말)', roll, abs(roll) < 0.5)
             rem = x['fvd'] * (1 - x['q_in'])
             if x['amort_on'] and x['life'] > 0:
-                rem -= x['fvd'] * min(_months(acq, dt.date.fromisoformat(x['end']), x['half']), x['life']) / x['life']
+                rem -= x['fvd'] * min(_am_months(acq, dt.date.fromisoformat(x['end']), x['half'], x.get('unit', '월')), x['life']) / x['life']
             rate = P['tr'][s]['rc'] if co['foreign'] else co['acq_rate']
             exp = round(rem * rate)
             add(k, 'V21', f'{lab} {s} PPA {x["item"]} 기말 = 차액 x (1 - 실현 비율 {x["q_in"]:.4f}) - 상각 누계(독립 재계산)', x['close'] - exp,
@@ -620,7 +642,11 @@ def v24(k, lab, P, meta, add, tol):
     # 처분 기간 종속기업(mt 원천에서 빠짐): 처분일까지 조정 순이익을 귀속 합계에 넣는다. 다른 종속기업과 보유 관계가 없을 때만
     # (보유 관계가 있는 다단계 종속기업 처분은 V01 범위 밖)
     linked = {x for s_, row in Am.items() for x, a in (row or {}).items() if a} | {s_ for s_, row in Am.items() if any((row or {}).values())}
-    disp = [s for s in P['scope'][1:] if s not in S and s in st['subs'] and 'disp' in (P['info'].get(s) or {}) and s not in linked]
+    # 종속기업 묶음 전체 처분(M21, st['group_disp']): 묶음 회사끼리의 보유 관계로 귀속 X 를 따로 푼다
+    gd = set(st.get('group_disp') or ())
+    gtop = {h for s_ in gd for h in st['subs'] if (Am.get(h) or {}).get(s_)}
+    grp = gd | {h for h in gtop if h not in gd}
+    disp = [s for s in P['scope'][1:] if s not in S and s in st['subs'] and 'disp' in (P['info'].get(s) or {}) and (s not in linked or s in grp)]
     nlines = sum(1 for x in E if x['acct'] == A['NCI'])
     # 귀속 원천 u_j = 조정 순이익 - 보유분 영업권 상각 몫(보유회사 귀속)
     u = {s: S[s]['ni_adj'] for s in subs}
@@ -640,12 +666,19 @@ def v24(k, lab, P, meta, add, tol):
     for s in disp:
         u[s] = P['info'][s].get('ni_adj', 0)
         X[s] = u[s]
+    dg = [s for s in disp if s in grp]
+    if dg:
+        Xg = _attr(dg, {s: {k_: a for k_, a in (Am.get(s) or {}).items() if k_ in dg} for s in dg}, u)
+        if Xg is None:
+            add(k, 'V24', f'{lab} 처분 묶음 귀속 연립방정식 해 없음', 1, False)
+            return True
+        X.update(Xg)
     subs_a = subs + disp
     # 지배기업 단독 직접 보유 종속기업의 지분변동(n_eff 가 있는 종속기업): 귀속은 이벤트 전후 기간 가중 비지배율,
     # 비지배 영업권 상각 몫·지분율 불변 증자 신주발행비 비지배 몫은 비지배 순이익에서 뺀다(V08 과 같은 식)
     ev_of = {s: (P['info'][s].get('ev') or {}).get('n_eff') for s in disp}
     n_ni = {s: S[s].get('n_eff', nn[s]) for s in subs} | {s: (ev_of[s] if ev_of[s] is not None else nn[s]) for s in disp}
-    e_ni = {s: (1 - S[s]['n_eff']) if 'n_eff' in S[s] else e[s] for s in subs} | {s: 1 - n_ni[s] for s in disp}
+    e_ni = {s: (1 - S[s]['n_eff']) if 'n_eff' in S[s] else e[s] for s in subs} | {s: (e[s] if s in grp else 1 - n_ni[s]) for s in disp}
     ev_x = sum(P['info'][s].get('gw_nci_amort', 0) + P['info'][s].get('issue_cost_nci', 0) for s in subs_a if (s in S and 'n_eff' in S[s]) or s in disp)
     nci_t = sum(n_ni[s] * X[s] for s in subs_a) - ev_x
     uP = ni_cons - sum(u.values())
@@ -767,10 +800,10 @@ def v30(k, lab, P, meta, add):
         for i, it in enumerate(meta['ppa'].get(s) or []):
             if not it['amort'] or it['life'] <= 0 or i >= len(L['cum_m']):
                 continue
-            exp = min(_months(acq, end, half if half else 15), it['life'])
+            exp = min(_am_months(acq, end, half if half else 15, meta.get('amort_unit', '월')), it['life'])
             got = L['cum_m'][i]
             lvl, note = 'FAIL', ''
-            if got != exp and half is None and got in {min(_months(acq, end, h), it['life']) for h in range(1, 32)}:
+            if got != exp and half is None and 'amort_unit' not in meta and got in {min(_months(acq, end, h), it['life']) for h in range(1, 32)}:
                 lvl, note = 'INFO', '월할 기준일 15일 아님(결과에서 알 수 없음), 다른 기준일로 설명됨'
             add(k, 'V30', f'{lab} {s} PPA {it["item"]} 누적 상각 개월 = 취득일부터 월수(내용연수 한도) 독립 재계산', got - exp, got == exp,
                 level=lvl, note=note)
@@ -868,7 +901,15 @@ def v05_acq(k, lab, P, meta, add):
         cc = P['info'][s].get('cc') or {}
         B = cc.get('B', ax['cc']['fv0']) if ax.get('cc') else 0.0
         exp = -(round(co['cons'] + 1e-9) + round(ax['ac'] + 1e-9) + round(B - (ax['cc']['fv0'] if ax.get('cc') else 0) + 1e-9))
-        got = sum(e['amt'] for e in P['entries'] if e['blk'] == s and e['acct'] == co['inv_acct'])
+        E = [e for e in P['entries'] if e['blk'] == s and e['acct'] == co['inv_acct']]
+        q = P['info'][s].get('eqm')
+        if q:
+            # 지분법 장부: 원가 환원 분개가 투자주식을 장부금액에서 취득원가로 바꾼 뒤 상계한다. 환원액은 따로 대사
+            u = sum(e['amt'] for e in E if e['kind'] == '지분법환원')
+            eu = -round(q['unwind'])
+            add(k, 'V05', f'{lab} {s} 지분법 장부 원가 환원 투자주식 = 취득원가 - 장부금액', u - eu, abs(u - eu) <= 1)
+            E = [e for e in E if e['kind'] != '지분법환원']
+        got = sum(e['amt'] for e in E)
         add(k, 'V05', f'{lab} {s} 투자주식 제거 = 취득대가 + 자본화 취득관련원가 + 장부 조건부대가 - 취득일 공정가치', got - exp, abs(got - exp) < 0.5)
 
 
@@ -901,6 +942,32 @@ def v42(k, lab, P, meta, add):
                 abs(g - (mi['gw_final'] - mi['gw_prov'])) <= tl)
 
 
+def v10_rate(k, lab, P, meta, add):
+    """V10 기간별 세율: PPA 이연법인세 = 잔여 공정가치 차액 x 그 기간 세율, 기타포괄손익으로 인식했던 투자 이연법인세 몫의 세율 변동은 기타포괄손익."""
+    tk = meta.get('tax_k') or {}
+    for s in P['scope'][1:]:
+        L = (P.get('led') or {}).get(s) or {}
+        if 'disp' in P['info'].get(s, {}):
+            continue
+        rs = [tk[f'{s}|{j}'].get('ppa') for j in range(-1, k + 1) if f'{s}|{j}' in tk]
+        rs = [x for x in rs if x is not None]
+        its = meta['ppa'].get(s) or []
+        if rs and its and P['info'][s]['open_src'] != '이월' or (rs and its and L.get('ptx')):
+            rl = L.get('rl') or [0.0] * len(its)
+            rem = sum(it['fvd'] * (1 - q) - a for it, q, a in zip(its, rl, L['cum_fc']))
+            rate = P['tr'][s]['rc'] if meta['co'][s]['foreign'] else 1.0
+            exp = -_r0(rem * rs[-1] * rate)
+            add(k, 'V10', f'{lab} {s} PPA 이연법인세 = 잔여 공정가치 차액 x 기간 세율 {rs[-1]:.2%}', L['dtl_book'] - exp, abs(L['dtl_book'] - exp) <= 1)
+        ob = P['info'][s].get('ob') or {}
+        if ob.get('oci_re'):
+            E = [e for e in P['entries'] if e['blk'] == s and e['kind'] == '외부차이이연법인세']
+            for a in ob['oci_re']:
+                q = sum(e['amt'] for e in E if e['sec'] == '개시' and e['acct'] == a)
+                got = sum(e['amt'] for e in E if e['sec'] == '당기' and e['acct'] == a and '세율 변동' in e['sub'])
+                exp = q * (ob['rate'] / ob['prev_rate'] - 1)
+                add(k, 'V10', f'{lab} {s} 투자 이연법인세 기타포괄손익 인식분({a}) 세율 변동', round(got - exp, 2), abs(got - exp) < 1)
+
+
 def v43(k, lab, P, meta, prev, add):
     """V43 조건부대가(U15): 부채 분류는 연결 부채 = 기말 공정가치, 평가손익 = 누적 차이 변동. 자본 분류는 손익 없음."""
     for s in P['scope'][1:]:
@@ -929,6 +996,53 @@ def v43(k, lab, P, meta, prev, add):
             add(k, 'V43', f'{lab} {s} 조건부대가 기초 누적 차이 {xp:,.0f}(전기 자료 없음, 대사 생략)', '', False, level='INFO')
         pl = sum(e['amt'] for e in E if e['sec'] == '당기' and e['acct'] == plv)
         add(k, 'V43', f'{lab} {s} 조건부대가 평가손익 = 누적 차이(투자 + 공정가치 - 장부) 변동', round(pl - (x - xp), 2), abs(pl - (x - xp)) <= 2)
+
+
+CONF_TOT = {'자산총계': ('BS', '자산'), '부채총계': ('BS', '부채'), '자본총계': ('BS', '자본'), '영업이익': ('PL', 'op'), '당기순이익': ('PL', 'ni')}
+
+
+def v45(k, lab, P, meta, add):
+    """확정 연결재무제표(보통 전기) 줄마다 엔진 재구성 금액과 대사. 설명 없는 중요성 초과 차이는 FAIL."""
+    cf = meta.get('confirmed') or {}
+    rows = [r for r in cf.get('rows') or [] if r['k'] == k]
+    if not rows:
+        return
+    mat = cf.get('mat') or meta['tol']
+    f = P['fs']
+    eng = {'BS': {}, 'PL': {}}
+    for x in f['bs']:
+        eng['BS'][x['disc']] = eng['BS'].get(x['disc'], 0) + x['amt']
+    for x in f['pl']:
+        eng['PL'][x['disc']] = eng['PL'].get(x['disc'], 0) + x['amt']
+    seen = {'BS': set(), 'PL': set()}
+    for r in rows:
+        fs_, nm = r['fs'], r['name']
+        if nm in CONF_TOT:
+            t, key = CONF_TOT[nm]
+            e = f['bs_tot'][key] if t == 'BS' else (f['pl_sub']['op'] if key == 'op' else f['ni'])
+        else:
+            e = eng[fs_].get(nm, 0)
+            seen[fs_].add(nm)
+        d = round(r['amt'] - e)
+        rest = d - round(r['expl'])
+        name = f'{lab} 확정 연결 {"재무상태표" if fs_ == "BS" else "손익계산서"} {nm} 차이'
+        if abs(rest) > mat:
+            note = (f'확정 {r["amt"]:,.0f}, 엔진 {e:,.0f}, 차이 {d:,.0f}' + (f', 설명한 차이 {r["expl"]:,.0f}' if r['expl'] else '')
+                    + f', 중요성 {mat:,.0f}. 입력이나 엔진이 반영하지 못한 사실이 있을 수 있습니다. 원인을 확인하시어 입력이나 수기조정에 반영하시거나, '
+                    '확정연결 시트 설명한 차이 칸에 금액과 사유를 적어 주시겠습니까')
+            add(k, 'V45', name, rest, False, note=note)
+        elif r['expl']:
+            add(k, 'V45', name, rest, False, level='REVIEW',
+                note=f'설명한 차이 {r["expl"]:,.0f}: {r["why"] or "사유 공란"}. 사유가 맞는지 검토 부탁드립니다')
+        else:
+            add(k, 'V45', name, rest, True, note=f'중요성 {mat:,.0f}')
+    for fs_ in ('BS', 'PL'):
+        if not any(r['fs'] == fs_ and r['name'] not in CONF_TOT for r in rows):
+            continue
+        for nm, v in eng[fs_].items():
+            if nm not in seen[fs_] and abs(v) > mat:
+                add(k, 'V45', f'{lab} 확정 연결 {"재무상태표" if fs_ == "BS" else "손익계산서"} {nm} 확정본에 없는 줄 차이', round(-v), False, level='REVIEW',
+                    note=f'엔진 {v:,.0f}. 확정연결 시트에 같은 공시계정 이름이 없습니다. 이름이 다르면 맞춰 적어 주시겠습니까')
 
 
 def main(path, report=None, inp=None):
@@ -988,9 +1102,14 @@ def main(path, report=None, inp=None):
         # V06
         for a in ('내부거래 불일치(채권채무, 검토)', '내부거래 불일치(손익, 검토)'):
             if a in cons:
-                add(k, 'V06', f'{lab} {a}', cons[a], abs(cons[a]) < tol, note='채권·채무 또는 수익·비용 금액이 서로 다름')
-        ic_lines = [e for e in E if e['kind'] == '내부거래' and e.get('ic') in ('BS', 'PL')]
-        add(k, 'V06', f'{lab} 내부거래 상계 분개 차대 합계', sum(e['amt'] for e in ic_lines), sum(e['amt'] for e in ic_lines) == 0)
+                add(k, 'V06', f'{lab} {a}', cons[a], abs(cons[a]) < tol,
+                    note='채권·채무 또는 수익·비용 금액이 서로 다름. 원인을 확인하셨으면 02_내부거래 내부거래차이 시트에 원인과 조정 계정을 적어 주십시오')
+        for a in ('내부거래 환산 차이(채권채무, 검토)', '내부거래 환산 차이(손익, 검토)'):
+            if a in cons:
+                add(k, 'V06', f'{lab} {a}', cons[a], False, level='REVIEW', note='거래통화 금액과 환율로 설명되는 차이. 적용 환율 통일 또는 외화환산손익 정리 확인')
+        ic_lines = [e for e in E if e['kind'] == '내부거래' and e.get('ic') in ('BS', 'PL', 'FXD', 'EXP')]
+        add(k, 'V06', f'{lab} 내부거래 상계 분개 차대 합계' + ('(환산 차이 포함)' if any(e['ic'] == 'FXD' for e in ic_lines) else ''),
+            sum(e['amt'] for e in ic_lines), sum(e['amt'] for e in ic_lines) == 0)
         # V07
         f = P['fs']
         n = f['nci']
@@ -1040,10 +1159,11 @@ def main(path, report=None, inp=None):
             add(k, 'V10', f'{lab} 이연법인세 {x["cat"]} 롤포워드 기말 = 독립 재계산', x['diff'], abs(x['diff']) < tol)
         dt_accts = (A['DTA'], A['DTL'])
         co_dt = sum(t['krw'].get(a, 0) for t in P['tr'].values() for a in dt_accts)
-        man = sum(e['amt'] for e in E if e['acct'] in dt_accts and e['kind'] == '수기조정')
+        man = sum(e['amt'] for e in E if e['acct'] in dt_accts and e['kind'] in ('수기조정', '내부보증'))     # 입력 금액 그대로 제거하는 줄
         tb_dt = sum(cons.get(a, 0) for a in dt_accts)
         d = tb_dt - co_dt - man - sum(x['close'] for x in P['dt_rf'])
         add(k, 'V10', f'{lab} 연결 이연법인세 = 회사별 + 연결조정 범주 합', d, abs(d) < 0.5)
+        v10_rate(k, lab, P, meta, add)
         # V11
         cf = P['cf']
         if cf.get('omitted'):
@@ -1051,7 +1171,10 @@ def main(path, report=None, inp=None):
         else:
             for c, x in cf['cos'].items():
                 add(k, 'V11', f'{lab} {c} 현금흐름표 기말현금 대사(기능통화)', round(x['diff_fc'], 2), abs(x['diff_fc']) < 0.5)
-            add(k, 'V11', f'{lab} 연결 현금흐름표 기말현금 = 연결 재무상태표 현금', cf['closing'] - cf['bs_cash'], abs(cf['closing'] - cf['bs_cash']) < 0.5)
+            ok_ = abs(cf['closing'] - cf['bs_cash']) < 0.5
+            add(k, 'V11', f'{lab} 연결 현금흐름표 기말현금 = 연결 재무상태표 현금', cf['closing'] - cf['bs_cash'], ok_,
+                **({} if ok_ else dict(note='CF내부거래 제거액이 양쪽 회사에서 서로 다르면 그 차이가 남습니다. 외화 내부 대여·상환처럼 양쪽 환산 환율이 달라 생긴 차이라면 '
+                                          'CF내부거래 시트에 활동 환율변동효과 행으로 적어 주시겠습니까')))
             ni_line = next((ln['cons'] for ln in cf['lines'] if ln['item'] == cf['ni_line'] and ln['act'] == '영업'), None)
             add(k, 'V11', f'{lab} 현금흐름표 당기순이익 = 연결 당기순이익', (ni_line or 0) - f['ni'], ni_line == f['ni'])
         # V12
@@ -1089,6 +1212,7 @@ def main(path, report=None, inp=None):
         v05_acq(k, lab, P, meta, add)
         v42(k, lab, P, meta, add)
         v43(k, lab, P, meta, prev, add)
+        v45(k, lab, P, meta, add)
         v15(k, lab, P, meta, add)
         v17(k, lab, P, meta, add)
         v19(k, lab, P, meta, add)

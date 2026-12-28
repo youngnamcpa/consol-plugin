@@ -170,6 +170,7 @@ def statements(m, P, cons, opening_eq, parent_open):
             oci_by_disc[tgt]['gen'] += own_tr
             nci_oci += nci_tr
         tr_rows.append((own_tr, nci_tr, tgt))
+    peq_rows = _parent_equity(m, P, pb, parent_open, oci_by_disc)
     nci_other = sum(x[1] for x in tr_rows if x[2] is None)
     # 다단계: 종속기업 보유 지배기업 주식 처분 차액의 비지배 몫(consol_structure, nci='TS')은 그 밖의 자본변동
     nci_ts = -sum(e['amt'] for e in cur if e['acct'] == A['NCI'] and e.get('nci') == 'TS')
@@ -242,6 +243,12 @@ def statements(m, P, cons, opening_eq, parent_open):
         else:
             mv['other'][re_d] += own_tr
             mv['other']['NCI'] += nci_tr
+    for amt, tgt in peq_rows:
+        if tgt is not None and tgt in mv['transfer']:
+            mv['transfer'][tgt] -= amt
+            mv['transfer'][re_d] += amt
+        else:
+            mv['other'][re_d] += amt
     if nci_ts:
         mv['other']['NCI'] += nci_ts
     # 이익잉여금에 직접 넣은 당기 수기조정(자본 항목 간 대체, 전기오류 등)은 그 밖의 자본변동
@@ -292,6 +299,65 @@ def statements(m, P, cons, opening_eq, parent_open):
                 nci=dict(open=sum(e['amt'] for e in P.E if e['acct'] == A['NCI'] and e['sec'] == '개시') * -1,
                          acq=nci_acq, ni=nci_ni, oci=nci_oci, div=-nci_div, disp=-nci_disp, close=nci_bal)
                 | ({'other': nci_other} if nci_other else {}) | ({'eqtx': nci_eqtx} if nci_eqtx else {}))
+
+
+def _parent_equity(m, P, pb, parent_open, oci_by_disc):
+    """지배기업 자체 자본 항목 사이 대체(준비금 전입, 이익소각, 기타포괄손익의 이익잉여금 대체). 반환 [(이익잉여금 증가액, 상대 OCI 공시계정 또는 None)].
+
+    지배기업자본변동 시트 행이 있으면 그 행대로, 없으면 전기말 지배기업 자본(이월)과 견준 이익잉여금 직접 변동이 자본-기타 변동과 상쇄되거나
+    비재분류 기타포괄손익 계정 변동이 있을 때만 대체로 본다. 설명되지 않는 변동은 자본변동표 차이로 남긴다(V12)."""
+    acc, RE = m.acc, m.A['RE']
+    re_a = [a for a in pb if acc[a]['type'] == '자본-이익잉여금']
+    re_a += [a for a in (parent_open or {}) if a in acc and acc[a]['type'] == '자본-이익잉여금' and a not in re_a]
+    direct = None
+    if parent_open is not None:
+        dv = consol_structure.div_total(m, P.k, m.parent) if consol_structure.active(m) else sum(r['total'] for r in m.div[P.k] if r['payer'] == m.parent)
+        direct = -sum(pb.get(a, 0) - parent_open.get(a, 0) for a in re_a) + dv
+        # 지분법 장부의 지분법이익잉여금변동은 지분법환원 분개가 되돌린다(연결 변동 아님)
+        direct -= sum(q['req'] - q['req_open'] for s in P.scope[1:] for q in [P.info[s].get('eqm')] if q)
+    out = []
+    rows = (getattr(m, 'peq', None) or [[] for _ in range(m.K)])[P.k]
+
+    def oci(a, amt):
+        d = acc[a]['disc']
+        oci_by_disc.setdefault(d, dict(gen=0, recycle=0, reclass=m.disc_cls.get(d, {}).get('recycle', True)))
+        oci_by_disc[d]['gen'] += amt
+        return d
+    for r in rows:
+        v = r0(r['amt'])
+        td, ti = acc[r['dec']]['type'], acc[r['inc']]['type']
+        if td == ti == '자본-이익잉여금':
+            continue
+        if ti == '자본-이익잉여금':
+            out.append((v, oci(r['dec'], v) if td == '자본-OCI누계' else None))
+        elif td == '자본-이익잉여금':
+            out.append((-v, oci(r['inc'], -v) if ti == '자본-OCI누계' else None))
+        elif '자본-OCI누계' in (td, ti):
+            P.checks.append((f'지배기업자본변동: {r["dec"]}에서 {r["inc"]}로 대체한 {v:,.0f} 은 이익잉여금을 거치지 않아 자본변동표에 자동 반영하지 않음', v, 'REVIEW'))
+    tol = max(m.tol, 1)
+    if direct is None:
+        return out
+    rest = direct - sum(x for x, _ in out)
+    if abs(rest) <= tol:
+        return out              # 끝전은 자본변동표 차이(V12)로 판정
+    if not rows:
+        cap = -sum(pb.get(a, 0) - parent_open.get(a, 0) for a in dict.fromkeys(list(pb) + list(parent_open))
+                   if a in acc and acc[a]['type'] == '자본-기타' and a != m.A['NCI'])
+        chg = {a: pb.get(a, 0) - parent_open.get(a, 0) for a in dict.fromkeys(list(pb) + list(parent_open)) if a in acc and acc[a]['type'] == '자본-OCI누계'
+               and m.disc_cls.get(acc[a]['disc'], {}).get('recycle_set') is False}
+        chg = {a: v for a, v in chg.items() if abs(v) >= 0.5}
+        if abs(rest + cap) <= tol:
+            P.checks.append((f'지배기업 이익잉여금 직접 변동 {rest:,.0f} 이 자본금·자본잉여금 등 변동과 반대로 같은 금액: 자본 항목 사이 대체(준비금 전입, 이익소각 등)로 '
+                             '자본변동표에 표시', rest, 'INFO'))
+            return out + [(rest, None)]
+        if chg:
+            a = max(chg, key=lambda x: chg[x] if rest > 0 else -chg[x])
+            P.checks.append((f'지배기업 이익잉여금 직접 변동 {rest:,.0f} 을 {a} 의 이익잉여금 대체로 봄. 이익소각 등 다른 거래가 섞였으면 지배기업자본변동 시트에 '
+                             '거래별로 넣어 주십시오', rest, 'REVIEW'))
+            return out + [(rest, oci(a, rest))]
+    P.checks.append((f'지배기업 이익잉여금 직접 변동 중 {rest:,.0f}(증가 +)의 원인을 알 수 없습니다. 준비금 전입, 이익소각, 기타포괄손익 대체 등이면 '
+                     '지배기업자본변동 시트에 넣어 주십시오', rest, 'REVIEW'))
+    return out
 
 
 def nci_expected(m, P):

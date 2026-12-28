@@ -346,7 +346,7 @@ def meta(m):
                 disp=t['disp'].isoformat() if t['disp'] else None, ratio=t['ratio'], proceeds=t['proceeds']) for t in st['treasury']]
     return dict(subs=st['subs'], A=st['A'], d=st['d'], e=st['e'], n=st['n'], ctrl=st['ctrl'], vote=st['vote'], order=st['order'],
                 scc=st['scc'], v23=st['v23'], treasury=tre, method=st.get('method', 'treasury'),
-                holders={s: m.co[s]['holders'] for s in st['subs']})
+                holders={s: m.co[s]['holders'] for s in st['subs']}, group_disp=sorted(st.get('group_disp') or ()))
 
 
 def finalize(m):
@@ -512,9 +512,64 @@ def finalize(m):
         if not deep:
             continue
         if c['disp']:
-            m.errors.append(f'회사 {s}: 다단계 지배구조(중간지배기업 또는 간접 보유) 종속기업의 처분은 범위 밖')
+            why = group_disposal_why(m, st, s)
+            if why:
+                m.errors.append(f'회사 {s}: 다단계 지배구조(중간지배기업 또는 간접 보유) 종속기업의 처분은 범위 밖({why})')
+            else:
+                st.setdefault('group_disp', set()).add(s)
         if s in (getattr(m, 'events', None) or {}):
             m.errors.append(f'회사 {s}: 다단계 지배구조 종속기업의 지분변동·단계취득 이벤트는 범위 밖')
+
+
+def _below(st, s):
+    """s 가 직접·간접 보유한 종속기업(소유관계 행 기준)."""
+    out, todo = set(), [s]
+    while todo:
+        h = todo.pop()
+        for k in st['subs']:
+            if k not in out and any(x['h'] == h for x in st['hold'][k]):
+                out.add(k)
+                todo.append(k)
+    return out
+
+
+def group_disposal_why(m, st, s):
+    """다단계 종속기업 처분 중 계산하는 경우(M21): 지배기업이 단독 직접 보유한 중간지배기업 h 를 전부 처분하고, h 가 직접·간접 보유한
+    종속기업이 모두 같은 날 함께 연결에서 빠지는 경우(종속기업 묶음 전체 처분). 처분 블록마다 연결조정 잔액·처분일 순자산·비지배지분을
+    걷으면 묶음 전체 처분이 된다. 이 경우면 '' , 아니면 범위 밖 사유."""
+    P = m.parent
+    c = m.co[s]
+    hold = st['hold']
+    top = s
+    seen = set()
+    while True:
+        hs = [x['h'] for x in hold[top]]
+        if len(hs) != 1:
+            return '여러 회사가 함께 보유'
+        if hs[0] == P:
+            break
+        top = hs[0]
+        if top in seen:
+            return '상호 보유'
+        seen.add(top)
+    grp = {top} | _below(st, top)
+    d = m.co[top]['disp']
+    if d is None or c['disp'] != d:
+        return '보유회사와 처분일이 다름'
+    for k in grp:
+        if m.co[k]['disp'] != d:
+            return f'묶음 안 {k} 의 처분일이 다름'
+        if m.co[k].get('retained') or (getattr(m, 'losses', None) or {}).get(k):
+            return '잔여지분이 남는 처분'
+        if any(x['h'] not in grp | {P} for x in hold[k]):
+            return f'{k} 를 묶음 밖 회사가 함께 보유'
+        if any(x['h'] == P for x in hold[k]) and k != top:
+            return f'{k} 를 지배기업이 직접 함께 보유'
+    if any(t['h'] in grp for t in st['treasury']) or any(t['h'] in grp for t in st.get('fvs') or []):
+        return '묶음 안 회사가 지배기업 주식 또는 평가 보유분을 가짐'
+    if any(k in (getattr(m, 'events', None) or {}) for k in grp):
+        return '묶음 안 회사에 지분변동 이벤트'
+    return ''
 
 
 def _nonseq_note(m, st, s, acqs):

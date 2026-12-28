@@ -32,7 +32,7 @@ def ob_downstream(P, s):
     """종속기업 s 투자 장부금액에서 뺄 하향 미실현 금액(정책 outside_basis_downstream). 지배기업이 판매, s 가 매입한
     재고(P.un_inv)와 유형자산(m.un_ppe, 실현 누계 차감)의 기말 잔액. 하향은 지배기업 전액 부담이라 지분율을 곱하지 않는다.
     정책 공란이고 하향 미실현이 있으면 차감하지 않고(종전 동작) 검토 항목을 남긴다."""
-    from consol_entries import ppe_realized     # 순환 import 회피(호출 시점에는 이미 로드됨)
+    from consol_entries import ppe_parts     # 순환 import 회피(호출 시점에는 이미 로드됨)
     m = P.m
     pol, given = consol_policy.ob_downstream(getattr(m, 'policy', None))
     gross = net = 0
@@ -43,7 +43,7 @@ def ob_downstream(P, s):
             net += u - dt(u, t)
     for e in m.un_ppe:
         if e['seller'] == m.parent and e['buyer'] == s and e['no'] in P.un_ppe:
-            u = r0(e['price'] - e['bv']) - ppe_realized(e, P.un_ppe[e['no']])
+            u = ppe_parts(P, e)[2]
             if u:
                 t = P.un_tax.get('ppe', {}).get(e['no'], m.co[s]['tax'])
                 gross += u
